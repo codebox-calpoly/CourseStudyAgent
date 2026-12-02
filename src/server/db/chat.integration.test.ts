@@ -84,6 +84,7 @@ it.skipIf(!hasLocalDatabase())(
             .returning();
           const question = {
             conversationId: conversation.id,
+            classId: course.id,
             role: "user" as const,
             content: "Explain recursion.",
             idempotencyKey: "request-1",
@@ -109,23 +110,154 @@ it.skipIf(!hasLocalDatabase())(
             .insert(messages)
             .values({
               conversationId: conversation.id,
+              classId: course.id,
               role: "assistant",
               content: "Recursion requires a base case. [1]",
             })
             .returning();
+          const citationValues = {
+            classId: course.id,
+            messageId: answer.id,
+            chunkId: chunk.id,
+            citationNumber: 1,
+          };
           const [citation] = await tx
             .insert(messageCitations)
-            .values({
-              messageId: answer.id,
-              chunkId: chunk.id,
-              citationNumber: 1,
-            })
+            .values(citationValues)
             .returning();
           expect(citation).toMatchObject({
             messageId: answer.id,
             chunkId: chunk.id,
             citationNumber: 1,
           });
+
+          const [secondChunk] = await tx
+            .insert(chunks)
+            .values({
+              fileId: file.id,
+              classId: course.id,
+              content: "Each recursive call works toward the base case.",
+              embedding: chunk.embedding,
+            })
+            .returning();
+          await expect(
+            tx.transaction((savepoint) =>
+              savepoint.insert(messageCitations).values({
+                ...citationValues,
+                chunkId: secondChunk.id,
+              }),
+            ),
+          ).rejects.toMatchObject({
+            cause: {
+              code: "23505",
+              constraint_name:
+                "message_citations_message_id_citation_number_unique",
+            },
+          });
+          const [secondCitation] = await tx
+            .insert(messageCitations)
+            .values({
+              ...citationValues,
+              chunkId: secondChunk.id,
+              citationNumber: 2,
+            })
+            .returning();
+          expect(secondCitation.citationNumber).toBe(2);
+          const [otherAnswer] = await tx
+            .insert(messages)
+            .values({ ...question, role: "assistant", idempotencyKey: null })
+            .returning();
+          const [otherCitation] = await tx
+            .insert(messageCitations)
+            .values({ ...citationValues, messageId: otherAnswer.id })
+            .returning();
+          expect(otherCitation.citationNumber).toBe(1);
+          await expect(
+            tx.transaction((savepoint) =>
+              savepoint
+                .update(messageCitations)
+                .set({ citationNumber: 1 })
+                .where(eq(messageCitations.id, secondCitation.id)),
+            ),
+          ).rejects.toMatchObject({ cause: { code: "23505" } });
+
+          const [otherClass] = await tx
+            .insert(classes)
+            .values({
+              course: `other-${randomUUID()}`,
+              term: "Fall 2026",
+              section: "001",
+              professor: "Integration Test",
+            })
+            .returning();
+          const [otherFile] = await tx
+            .insert(files)
+            .values({
+              classId: otherClass.id,
+              uploadedBy: userId,
+              name: "other-lecture.txt",
+              storagePath: `integration/${randomUUID()}`,
+            })
+            .returning();
+          const [otherChunk] = await tx
+            .insert(chunks)
+            .values({
+              fileId: otherFile.id,
+              classId: otherClass.id,
+              content: "Material from another class.",
+              embedding: Array.from({ length: EMBEDDING_DIMENSIONS }, () => 0),
+            })
+            .returning();
+
+          // Neither the conversation's class nor the chunk's class can disguise a mismatch.
+          for (const classId of [course.id, otherClass.id]) {
+            await expect(
+              tx.transaction((savepoint) =>
+                savepoint.insert(messageCitations).values({
+                  classId,
+                  messageId: answer.id,
+                  chunkId: otherChunk.id,
+                  citationNumber: 3,
+                }),
+              ),
+            ).rejects.toMatchObject({ cause: { code: "23503" } });
+          }
+          await expect(
+            tx.transaction((savepoint) =>
+              savepoint.insert(messages).values({
+                ...question,
+                classId: otherClass.id,
+                idempotencyKey: null,
+              }),
+            ),
+          ).rejects.toMatchObject({ cause: { code: "23503" } });
+
+          // Existing records cannot be moved to another class to bypass the insert checks.
+          const mismatchedUpdates = [
+            sql`update ${messageCitations} set chunk_id = ${otherChunk.id} where id = ${citation.id}`,
+            sql`update ${messages} set class_id = ${otherClass.id} where id = ${answer.id}`,
+            sql`update ${conversations} set class_id = ${otherClass.id} where id = ${conversation.id}`,
+            sql`update ${chunks} set class_id = ${otherClass.id}, file_id = ${otherFile.id} where id = ${chunk.id}`,
+          ];
+          for (const update of mismatchedUpdates) {
+            await expect(
+              tx.transaction((savepoint) => savepoint.execute(update)),
+            ).rejects.toMatchObject({ cause: { code: "23503" } });
+          }
+          await expect(
+            tx.transaction((savepoint) =>
+              savepoint.execute(
+                sql`update ${messages} set content = null where id = ${answer.id}`,
+              ),
+            ),
+          ).rejects.toMatchObject({ cause: { code: "23502" } });
+          await expect(
+            tx.transaction((savepoint) =>
+              savepoint.execute(
+                sql`update ${messageCitations} set citation_number = ${"1.5"} where id = ${citation.id}`,
+              ),
+            ),
+          ).rejects.toMatchObject({ cause: { code: "22P02" } });
           await expect(
             tx.transaction((savepoint) =>
               savepoint.execute(
