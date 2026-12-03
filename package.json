@@ -17,6 +17,8 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
     "ai": "^7.0.173",
     "drizzle-orm": "^0.45.4",
     "jszip": "^3.10.2",
@@ -24,8 +26,8 @@
     "postgres": "^4.1.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "unpdf": "^2.1.0",
     "server-only": "^0.0.1",
+    "unpdf": "^2.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
