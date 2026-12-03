@@ -68,6 +68,17 @@ a fresh local database gets all application tables and pgvector before the
 `pnpm db:stop` when finished. The migration files are for local Supabase only;
 this repository does not link to a hosted Supabase project.
 
+`chunks.embedding` has an HNSW index using `vector_cosine_ops` for cosine
+distance. Retrieval should order by `embedding <=> query_vector` ascending and
+use a `LIMIT`; cosine similarity is `1 - distance`. Other distance operators
+need their own matching indexes. HNSW is approximate: it trades recall for
+speed, and costs additional storage, build time, and insert/update work.
+Filtering (for example by class) can reduce the number of matches returned;
+measure recall and tune `hnsw.ef_search` or use exact search when needed.
+Cosine indexes omit zero vectors, so embeddings and query vectors must be
+nonzero for indexed retrieval. The migration creates the index non-concurrently,
+which can block writes while it builds on an existing table.
+
 ### AI helpers
 
 `src/server/ai.ts` uses AI SDK v7 through AI Gateway. For live calls, set
