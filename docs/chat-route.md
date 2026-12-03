@@ -18,7 +18,7 @@ This implementation is **not ready to merge or enable**. The public POST entry p
 
 `retrieve(classIds: string[], question: string): Promise<Source[]>`, where each source contains `id`, `text`, `fileId`, `fileName`, `uploadedBy`, `professorReleased`, `kind`, `date: Date`, and `similarity`. IDs/ownership are server-only. `date` should prefer the lecture date and fall back to upload date. The retrieval implementation must enforce the supplied class filter.
 
-`classify({ message, recentMessages, files })` uses #44's exact shape, returning `answer`, `hint_only`, `embargoed`, or `confidential`. Files contain only the requesting student's retrieved uploads; excerpts are capped at 1,000 characters. History is limited to the last ten messages in the authorized conversation.
+`classify({ message, recentMessages, files })` uses #44's exact shape, returning `answer`, `hint_only`, `embargoed`, or `confidential`. Files contain only the requesting student's retrieved uploads, with `{ name, kind?, professorReleased, excerpt }`; excerpts are capped at 1,000 characters. `professorReleased` is copied from trusted database metadata, never from request fields or student claims. History is limited to the last ten messages in the authorized conversation.
 
 POST body: `{ message, idempotencyKey, conversationId? }`. Omit `conversationId` for a new conversation and reuse the returned ID for follow-ups. Use a fresh idempotency key for every new question; reuse it unchanged on a retry. Keys are scoped to the user and class. Reusing a key with another message or conversation returns 409.
 

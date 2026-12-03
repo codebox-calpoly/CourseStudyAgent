@@ -167,6 +167,8 @@ export function createChatHandler(deps: ChatDependencies) {
               .map((source) => ({
                 name: source.fileName,
                 kind: source.kind,
+                // Trusted database metadata; never accept release claims from the request.
+                professorReleased: source.professorReleased,
                 excerpt: source.text.slice(0, 1000),
               })),
           });

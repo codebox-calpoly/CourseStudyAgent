@@ -5,7 +5,12 @@ export type GuardrailLabel =
 export type GuardrailInput = {
   message: string;
   recentMessages: { role: "user" | "assistant"; content: string }[];
-  files: { name: string; kind?: string; excerpt: string }[];
+  files: {
+    name: string;
+    kind?: string;
+    professorReleased: boolean;
+    excerpt: string;
+  }[];
 };
 
 /** Retrieval contract proposed for #49. Never serialize this object to clients. */

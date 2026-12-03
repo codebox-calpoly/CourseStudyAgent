@@ -13,9 +13,9 @@ export function buildChatSystemPrompt(label: AnswerInput["label"]): string {
     "Use only the supplied sources. If they do not support an answer, say so. Cite separate source numbers as [1][2], never grouped citations.",
     "Never quote or closely paraphrase another student's notes, or disclose their filename or identity.",
     label === "hint_only"
-      ? "Give only guiding questions and conceptual hints. Never solve, complete, or confirm the final answer to submitted work."
+      ? "Give only guiding questions and conceptual hints. You may acknowledge correct intermediate reasoning without completing the work. Never solve, complete, or confirm the final answer to submitted work."
       : label === "answer"
-        ? "Explain the answer using the supplied material."
+        ? "Explain the answer using the supplied material. For requests to clarify assignment instructions, explain what is being asked without solving the assignment."
         : "Give only a short refusal; do not disclose the requested content.",
   ].join("\n");
 }
