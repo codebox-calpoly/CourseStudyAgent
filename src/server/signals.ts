@@ -3,19 +3,28 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { memberships, signals, votes } from "./db/schema";
 
-type SignalDatabase = Pick<PgDatabase<PgQueryResultHKT>, "select" | "insert">;
+// Provisional tip-length limit; change this value once the team agrees on a limit.
+export const MAX_SIGNAL_CONTENT_LENGTH = 2_000;
 
-const VOTE_VALUES = {
-  confirm: "confirm",
-  dispute: "dispute",
-} as const satisfies Record<string, (typeof votes.$inferInsert)["value"]>;
+type SignalDatabase = Pick<PgDatabase<PgQueryResultHKT>, "select" | "insert">;
 
 export async function createSignal(
   db: SignalDatabase,
   userId: string,
   classId: string,
   content: string,
+  topic?: (typeof signals.$inferInsert)["topic"],
+  stance?: (typeof signals.$inferInsert)["stance"],
 ) {
+  if (content.length > MAX_SIGNAL_CONTENT_LENGTH) {
+    throw new Error(
+      `Tip content must be ${MAX_SIGNAL_CONTENT_LENGTH} characters or fewer.`,
+    );
+  }
+  if (!content.trim()) {
+    throw new Error("Tip content must not be empty.");
+  }
+
   const [membership] = await db
     .select({ id: memberships.id })
     .from(memberships)
@@ -30,7 +39,7 @@ export async function createSignal(
 
   const [signal] = await db
     .insert(signals)
-    .values({ authorId: userId, classId, content })
+    .values({ authorId: userId, classId, content, topic, stance })
     // Keep the author in the table, but never include it in the shared result.
     .returning({
       id: signals.id,
@@ -82,11 +91,11 @@ export async function getSignalCounts(db: SignalDatabase, signalId: string) {
   const [counts] = await db
     .select({
       confirms:
-        sql`count(*) filter (where ${votes.value} = ${VOTE_VALUES.confirm})`.mapWith(
+        sql`count(*) filter (where ${votes.value} = ${"confirm"})`.mapWith(
           Number,
         ),
       disputes:
-        sql`count(*) filter (where ${votes.value} = ${VOTE_VALUES.dispute})`.mapWith(
+        sql`count(*) filter (where ${votes.value} = ${"dispute"})`.mapWith(
           Number,
         ),
     })
