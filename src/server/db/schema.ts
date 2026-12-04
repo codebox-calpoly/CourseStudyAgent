@@ -3,6 +3,7 @@ import {
   boolean,
   date,
   foreignKey,
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -23,6 +24,8 @@ export const membershipRole = pgEnum("membership_role", [
   "professor",
 ]);
 export const voteValue = pgEnum("vote_value", ["confirm", "dispute"]);
+export const messageRole = pgEnum("message_role", ["user", "assistant"]);
+export const fileStatus = pgEnum("file_status", ["pending", "ready", "failed"]);
 export const fileKind = pgEnum("file_kind", [
   "lecture_notes",
   "notes",
@@ -51,6 +54,42 @@ export const classes = pgTable("classes", {
   section: text("section").notNull(),
   professor: text("professor").notNull(),
 });
+
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: id(),
+    createdAt: createdAt(),
+    classId: uuid("class_id")
+      .notNull()
+      .references(() => classes.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (table) => [unique().on(table.id, table.classId)],
+);
+
+export const messages = pgTable(
+  "messages",
+  {
+    id: id(),
+    createdAt: createdAt(),
+    conversationId: uuid("conversation_id").notNull(),
+    classId: uuid("class_id").notNull(),
+    role: messageRole("role").notNull(),
+    content: text("content").notNull(),
+    idempotencyKey: text("idempotency_key"),
+  },
+  (table) => [
+    unique().on(table.conversationId, table.idempotencyKey),
+    unique().on(table.id, table.classId),
+    foreignKey({
+      columns: [table.conversationId, table.classId],
+      foreignColumns: [conversations.id, conversations.classId],
+    }).onDelete("cascade"),
+  ],
+);
 
 export const memberships = pgTable(
   "memberships",
@@ -92,6 +131,7 @@ export const files = pgTable(
     name: text("name").notNull(),
     storagePath: text("storage_path").notNull(),
     kind: fileKind("kind").default("other").notNull(),
+    status: fileStatus("status").default("pending").notNull(),
     taughtOn: date("taught_on"),
     professorReleased: boolean("professor_released").default(false).notNull(),
   },
@@ -116,6 +156,31 @@ export const chunks = pgTable(
     foreignKey({
       columns: [table.fileId, table.classId],
       foreignColumns: [files.id, files.classId],
+    }).onDelete("cascade"),
+    unique().on(table.id, table.classId),
+  ],
+);
+
+export const messageCitations = pgTable(
+  "message_citations",
+  {
+    id: id(),
+    createdAt: createdAt(),
+    // Both references must match this class, which messages inherit from their conversation.
+    classId: uuid("class_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    chunkId: uuid("chunk_id").notNull(),
+    citationNumber: integer("citation_number").notNull(),
+  },
+  (table) => [
+    unique().on(table.messageId, table.citationNumber),
+    foreignKey({
+      columns: [table.messageId, table.classId],
+      foreignColumns: [messages.id, messages.classId],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.chunkId, table.classId],
+      foreignColumns: [chunks.id, chunks.classId],
     }).onDelete("cascade"),
   ],
 );
@@ -182,6 +247,7 @@ export const prerequisites = pgTable(
 );
 
 export const usersRelations = relations(users, ({ many }) => ({
+  conversations: many(conversations),
   memberships: many(memberships),
   uploadedFiles: many(files),
   signals: many(signals),
@@ -190,6 +256,7 @@ export const usersRelations = relations(users, ({ many }) => ({
 }));
 
 export const classesRelations = relations(classes, ({ many }) => ({
+  conversations: many(conversations),
   memberships: many(memberships),
   joinCodes: many(joinCodes),
   files: many(files),
@@ -199,6 +266,43 @@ export const classesRelations = relations(classes, ({ many }) => ({
   prerequisites: many(prerequisites, { relationName: "classPrerequisites" }),
   requiredBy: many(prerequisites, { relationName: "requiredByClasses" }),
 }));
+
+export const conversationsRelations = relations(
+  conversations,
+  ({ one, many }) => ({
+    class: one(classes, {
+      fields: [conversations.classId],
+      references: [classes.id],
+    }),
+    user: one(users, {
+      fields: [conversations.userId],
+      references: [users.id],
+    }),
+    messages: many(messages),
+  }),
+);
+
+export const messagesRelations = relations(messages, ({ one, many }) => ({
+  conversation: one(conversations, {
+    fields: [messages.conversationId, messages.classId],
+    references: [conversations.id, conversations.classId],
+  }),
+  citations: many(messageCitations),
+}));
+
+export const messageCitationsRelations = relations(
+  messageCitations,
+  ({ one }) => ({
+    message: one(messages, {
+      fields: [messageCitations.messageId, messageCitations.classId],
+      references: [messages.id, messages.classId],
+    }),
+    chunk: one(chunks, {
+      fields: [messageCitations.chunkId, messageCitations.classId],
+      references: [chunks.id, chunks.classId],
+    }),
+  }),
+);
 
 export const membershipsRelations = relations(memberships, ({ one }) => ({
   user: one(users, { fields: [memberships.userId], references: [users.id] }),
@@ -221,7 +325,8 @@ export const filesRelations = relations(files, ({ one, many }) => ({
   chunks: many(chunks),
 }));
 
-export const chunksRelations = relations(chunks, ({ one }) => ({
+export const chunksRelations = relations(chunks, ({ one, many }) => ({
+  citations: many(messageCitations),
   file: one(files, { fields: [chunks.fileId], references: [files.id] }),
   class: one(classes, { fields: [chunks.classId], references: [classes.id] }),
 }));

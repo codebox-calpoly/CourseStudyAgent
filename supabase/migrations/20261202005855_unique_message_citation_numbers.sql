@@ -1,0 +1,1 @@
+ALTER TABLE "message_citations" ADD CONSTRAINT "message_citations_message_id_citation_number_unique" UNIQUE("message_id","citation_number");
