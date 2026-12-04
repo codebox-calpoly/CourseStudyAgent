@@ -1,9 +1,6 @@
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
 import { validateUpload } from "@/lib/validateUpload";
-import { getDb } from "@/server/db";
-import { memberships } from "@/server/db/schema";
 
 const uploadRequestSchema = z.object({
   name: z.string().trim().min(1),
@@ -121,34 +118,26 @@ export function createUploadHandler({
   };
 }
 
-async function isMember(userId: string, classId: string) {
-  const membership = await getDb().query.memberships.findFirst({
-    columns: { id: true },
-    where: and(
-      eq(memberships.userId, userId),
-      eq(memberships.classId, classId),
-    ),
-  });
-
-  return membership !== undefined;
+async function unavailableRequireUser(): Promise<SignedInUser> {
+  throw new Error("Authentication integration is not available");
 }
 
-async function unavailableRequireUser(): Promise<SignedInUser> {
-  throw new Error("requireUser is unavailable until issue #41 merges");
+async function unavailableIsMember(): Promise<boolean> {
+  throw new Error("Membership integration is not available");
 }
 
 async function unavailableCreatePendingFile(): Promise<void> {
-  throw new Error("files.status is unavailable until issue #47 merges");
+  throw new Error("Database integration is not available");
 }
 
 async function unavailableCreateSignedUploadUrl(): Promise<string> {
   throw new Error("Supabase Storage is not configured");
 }
 
-// Fail closed until issue #41 provides the real requireUser implementation.
+// Replace these fail-closed placeholders with real services during integration.
 export const POST = createUploadHandler({
   requireUser: unavailableRequireUser,
-  isMember,
+  isMember: unavailableIsMember,
   createFileId: () => crypto.randomUUID(),
   createPendingFile: unavailableCreatePendingFile,
   createSignedUploadUrl: unavailableCreateSignedUploadUrl,
