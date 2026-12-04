@@ -3,7 +3,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import { isCalPolyEmail } from "@/lib/email";
+import { isCalPolyEmail } from "../lib/email";
 
 /** Catch this error in a route handler to return a 401 response. */
 export class UnauthorizedError extends Error {
