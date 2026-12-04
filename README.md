@@ -74,7 +74,7 @@ Its default JSON response is a mock-only convenience. With `Accept: text/event-s
 it sends static `message`, `citations`, and `done` events matching the #44 draft.
 The backend draft buffers validated answers rather than streaming live tokens;
 its public route currently returns 503 while integrations are pending. The API
-contract remains a draft pending Snehil's review.
+contract remains a draft pending review.
 
 ### Environment validation
 
