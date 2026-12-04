@@ -19,18 +19,18 @@ info:
     Simulating a 401 or 403 is not proof that real authentication is implemented.
     All error response bodies use { error: string }; stack traces, SQL errors,
     credentials, and internal identifiers must not be included.
-x-review-status: draft-awaiting-snehil
+x-review-status: pending-review
 x-review-notes:
   - >-
     Bearer authentication is proposed because no API session handler is present
-    in this checkout. Confirm the session transport with Snehil before freezing.
+    in this checkout. Confirm the session transport during review before freezing.
   - >-
     The #43 upload route is still unavailable on main. Confirm its request,
     upload URL, and completion response before freezing the contract.
   - >-
     The chat contract follows the #44 draft in main's docs/chat-route.md.
     Its public route currently returns 503 until backend dependencies are wired.
-    Confirm that draft with Snehil before freezing; the JSON chat response below
+    Confirm that draft during review before freezing; the JSON chat response below
     is a mock-only convenience, not a response supported by the draft backend.
 servers:
   - url: /
