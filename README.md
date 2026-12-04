@@ -41,6 +41,41 @@ Before opening a PR: `pnpm lint && pnpm typecheck && pnpm test && pnpm format`. 
 
 Layout: `src/app` (routes), `src/components` (UI), `src/lib` (shared helpers), `src/server` (backend-only code: db, parsing, retrieval).
 
+### API mock
+
+After `pnpm install`, run `pnpm mock` to serve the examples in
+[`docs/openapi.yaml`](docs/openapi.yaml) at `http://127.0.0.1:4010`.
+No database, Supabase account, AI key, or real access token is needed.
+Stop it with Ctrl+C; restart it after editing the specification.
+
+Send `Authorization: Bearer mock-user` and `Accept: application/json`.
+POST and PUT bodies also need `Content-Type: application/json`. Missing or
+malformed authentication data returns 401, but the mock does not verify tokens
+or class membership. Use `Prefer: code=403` to simulate a forbidden response,
+or select another documented error with `code=400`, `code=401`, or `code=429`.
+Chat also supports `code=409` for a retry-key conflict and `code=503` for an unavailable backend.
+Errors use `{ error: string }`, including malformed JSON requests.
+
+For example, in a frontend or browser console:
+
+```js
+const response = await fetch("http://127.0.0.1:4010/api/classes", {
+  headers: { Authorization: "Bearer mock-user", Accept: "application/json" },
+});
+const classes = await response.json();
+```
+
+Responses are fixed examples. Creating classes or voting does not persist data,
+upload URLs do not accept bytes, and upload statuses do not advance over time.
+Chat requests require `{ message, idempotencyKey, conversationId? }`. Use a new
+key for each question and reuse it unchanged on retries. The stateless mock
+does not save keys or detect conflicts; use `Prefer: code=409` to simulate one.
+Its default JSON response is a mock-only convenience. With `Accept: text/event-stream`,
+it sends static `message`, `citations`, and `done` events matching the #44 draft.
+The backend draft buffers validated answers rather than streaming live tokens;
+its public route currently returns 503 while integrations are pending. The API
+contract remains a draft pending Snehil's review.
+
 ### Environment validation
 
 Call `getEnv()` from `src/lib/env.ts` when server-side configuration is needed.
