@@ -1,7 +1,10 @@
 import { chunkText } from "@/lib/chunk";
 import { embedTexts as defaultEmbedTexts } from "@/server/ai";
+import { getDb } from "@/server/db";
+import { chunks as chunksTable, files as filesTable } from "@/server/db/schema";
 import { detectFileType } from "@/server/upload/detectFileType";
 import { extractText } from "@/server/upload/extractText";
+import { eq } from "drizzle-orm";
 import { Inngest, NonRetriableError } from "inngest";
 
 export const CHUNK_SIZE = 1000;
@@ -148,15 +151,36 @@ export function createIngestFile({
 
 const inngest = new Inngest({ id: "course-study-agent" });
 
-const unavailableDatabase: IngestFileDatabase = {
-  async loadFile() {
-    throw new Error("files.status is unavailable until issue #47 merges");
+const database: IngestFileDatabase = {
+  async loadFile(fileId) {
+    const file = await getDb().query.files.findFirst({
+      columns: {
+        id: true,
+        classId: true,
+        storagePath: true,
+        status: true,
+      },
+      where: eq(filesTable.id, fileId),
+    });
+
+    return file ?? null;
   },
-  async replaceFileChunks() {
-    throw new Error("files.status is unavailable until issue #47 merges");
+  async replaceFileChunks(fileId, chunksToSave) {
+    await getDb().transaction(async (transaction) => {
+      await transaction
+        .delete(chunksTable)
+        .where(eq(chunksTable.fileId, fileId));
+
+      if (chunksToSave.length > 0) {
+        await transaction.insert(chunksTable).values(chunksToSave);
+      }
+    });
   },
-  async setFileStatus() {
-    throw new Error("files.status is unavailable until issue #47 merges");
+  async setFileStatus(fileId, status) {
+    await getDb()
+      .update(filesTable)
+      .set({ status })
+      .where(eq(filesTable.id, fileId));
   },
 };
 
@@ -164,12 +188,8 @@ async function unavailableDownloadFile(): Promise<Uint8Array> {
   throw new Error("Supabase Storage is not configured");
 }
 
-// The dependency factory keeps tests isolated while this is the function that
-// the Inngest route registers and serves.
-// The workflow is complete, but these adapters are temporary until the
-// database-status and storage prerequisites are available.
 export const ingestFile = createIngestFile({
   inngest,
-  database: unavailableDatabase, // Replace with the real database
+  database,
   downloadFile: unavailableDownloadFile, // Replace with the Supabase Storage download function
 });
