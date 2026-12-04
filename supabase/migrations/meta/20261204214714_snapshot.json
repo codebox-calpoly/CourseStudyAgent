@@ -70,12 +70,8 @@
           "name": "chunks_class_id_classes_id_fk",
           "tableFrom": "chunks",
           "tableTo": "classes",
-          "columnsFrom": [
-            "class_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["class_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -83,14 +79,8 @@
           "name": "chunks_file_id_class_id_files_id_class_id_fk",
           "tableFrom": "chunks",
           "tableTo": "files",
-          "columnsFrom": [
-            "file_id",
-            "class_id"
-          ],
-          "columnsTo": [
-            "id",
-            "class_id"
-          ],
+          "columnsFrom": ["file_id", "class_id"],
+          "columnsTo": ["id", "class_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -100,10 +90,7 @@
         "chunks_id_class_id_unique": {
           "name": "chunks_id_class_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "class_id"
-          ]
+          "columns": ["id", "class_id"]
         }
       },
       "policies": {},
@@ -198,12 +185,8 @@
           "name": "conversations_class_id_classes_id_fk",
           "tableFrom": "conversations",
           "tableTo": "classes",
-          "columnsFrom": [
-            "class_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["class_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -211,12 +194,8 @@
           "name": "conversations_user_id_users_id_fk",
           "tableFrom": "conversations",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -226,10 +205,7 @@
         "conversations_id_class_id_unique": {
           "name": "conversations_id_class_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "class_id"
-          ]
+          "columns": ["id", "class_id"]
         }
       },
       "policies": {},
@@ -285,12 +261,8 @@
           "name": "exam_reports_class_id_classes_id_fk",
           "tableFrom": "exam_reports",
           "tableTo": "classes",
-          "columnsFrom": [
-            "class_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["class_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -298,12 +270,8 @@
           "name": "exam_reports_user_id_users_id_fk",
           "tableFrom": "exam_reports",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -392,12 +360,8 @@
           "name": "files_class_id_classes_id_fk",
           "tableFrom": "files",
           "tableTo": "classes",
-          "columnsFrom": [
-            "class_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["class_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -405,12 +369,8 @@
           "name": "files_uploaded_by_users_id_fk",
           "tableFrom": "files",
           "tableTo": "users",
-          "columnsFrom": [
-            "uploaded_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["uploaded_by"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -420,10 +380,7 @@
         "files_id_class_id_unique": {
           "name": "files_id_class_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "class_id"
-          ]
+          "columns": ["id", "class_id"]
         }
       },
       "policies": {},
@@ -473,12 +430,8 @@
           "name": "join_codes_class_id_classes_id_fk",
           "tableFrom": "join_codes",
           "tableTo": "classes",
-          "columnsFrom": [
-            "class_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["class_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -488,9 +441,7 @@
         "join_codes_code_unique": {
           "name": "join_codes_code_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "code"
-          ]
+          "columns": ["code"]
         }
       },
       "policies": {},
@@ -541,12 +492,8 @@
           "name": "memberships_user_id_users_id_fk",
           "tableFrom": "memberships",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -554,12 +501,8 @@
           "name": "memberships_class_id_classes_id_fk",
           "tableFrom": "memberships",
           "tableTo": "classes",
-          "columnsFrom": [
-            "class_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["class_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -569,10 +512,7 @@
         "memberships_user_id_class_id_unique": {
           "name": "memberships_user_id_class_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "user_id",
-            "class_id"
-          ]
+          "columns": ["user_id", "class_id"]
         }
       },
       "policies": {},
@@ -628,14 +568,8 @@
           "name": "message_citations_message_id_class_id_messages_id_class_id_fk",
           "tableFrom": "message_citations",
           "tableTo": "messages",
-          "columnsFrom": [
-            "message_id",
-            "class_id"
-          ],
-          "columnsTo": [
-            "id",
-            "class_id"
-          ],
+          "columnsFrom": ["message_id", "class_id"],
+          "columnsTo": ["id", "class_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -643,14 +577,8 @@
           "name": "message_citations_chunk_id_class_id_chunks_id_class_id_fk",
           "tableFrom": "message_citations",
           "tableTo": "chunks",
-          "columnsFrom": [
-            "chunk_id",
-            "class_id"
-          ],
-          "columnsTo": [
-            "id",
-            "class_id"
-          ],
+          "columnsFrom": ["chunk_id", "class_id"],
+          "columnsTo": ["id", "class_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -660,10 +588,7 @@
         "message_citations_message_id_citation_number_unique": {
           "name": "message_citations_message_id_citation_number_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "message_id",
-            "citation_number"
-          ]
+          "columns": ["message_id", "citation_number"]
         }
       },
       "policies": {},
@@ -726,14 +651,8 @@
           "name": "messages_conversation_id_class_id_conversations_id_class_id_fk",
           "tableFrom": "messages",
           "tableTo": "conversations",
-          "columnsFrom": [
-            "conversation_id",
-            "class_id"
-          ],
-          "columnsTo": [
-            "id",
-            "class_id"
-          ],
+          "columnsFrom": ["conversation_id", "class_id"],
+          "columnsTo": ["id", "class_id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -743,18 +662,12 @@
         "messages_conversation_id_idempotency_key_unique": {
           "name": "messages_conversation_id_idempotency_key_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "conversation_id",
-            "idempotency_key"
-          ]
+          "columns": ["conversation_id", "idempotency_key"]
         },
         "messages_id_class_id_unique": {
           "name": "messages_id_class_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "id",
-            "class_id"
-          ]
+          "columns": ["id", "class_id"]
         }
       },
       "policies": {},
@@ -798,12 +711,8 @@
           "name": "prerequisites_class_id_classes_id_fk",
           "tableFrom": "prerequisites",
           "tableTo": "classes",
-          "columnsFrom": [
-            "class_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["class_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -811,12 +720,8 @@
           "name": "prerequisites_prerequisite_class_id_classes_id_fk",
           "tableFrom": "prerequisites",
           "tableTo": "classes",
-          "columnsFrom": [
-            "prerequisite_class_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["prerequisite_class_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -826,10 +731,7 @@
         "prerequisites_class_id_prerequisite_class_id_unique": {
           "name": "prerequisites_class_id_prerequisite_class_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "class_id",
-            "prerequisite_class_id"
-          ]
+          "columns": ["class_id", "prerequisite_class_id"]
         }
       },
       "policies": {},
@@ -900,12 +802,8 @@
           "name": "signals_class_id_classes_id_fk",
           "tableFrom": "signals",
           "tableTo": "classes",
-          "columnsFrom": [
-            "class_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["class_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -913,12 +811,8 @@
           "name": "signals_author_id_users_id_fk",
           "tableFrom": "signals",
           "tableTo": "users",
-          "columnsFrom": [
-            "author_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["author_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -954,12 +848,8 @@
           "tableFrom": "users",
           "tableTo": "users",
           "schemaTo": "auth",
-          "columnsFrom": [
-            "id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1014,12 +904,8 @@
           "name": "votes_signal_id_signals_id_fk",
           "tableFrom": "votes",
           "tableTo": "signals",
-          "columnsFrom": [
-            "signal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["signal_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1027,12 +913,8 @@
           "name": "votes_user_id_users_id_fk",
           "tableFrom": "votes",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1042,10 +924,7 @@
         "votes_signal_id_user_id_unique": {
           "name": "votes_signal_id_user_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "signal_id",
-            "user_id"
-          ]
+          "columns": ["signal_id", "user_id"]
         }
       },
       "policies": {},
@@ -1057,55 +936,32 @@
     "public.file_kind": {
       "name": "file_kind",
       "schema": "public",
-      "values": [
-        "lecture_notes",
-        "notes",
-        "rubric",
-        "past_exam",
-        "other"
-      ]
+      "values": ["lecture_notes", "notes", "rubric", "past_exam", "other"]
     },
     "public.file_status": {
       "name": "file_status",
       "schema": "public",
-      "values": [
-        "pending",
-        "ready",
-        "failed"
-      ]
+      "values": ["pending", "ready", "failed"]
     },
     "public.membership_role": {
       "name": "membership_role",
       "schema": "public",
-      "values": [
-        "student",
-        "professor"
-      ]
+      "values": ["student", "professor"]
     },
     "public.message_role": {
       "name": "message_role",
       "schema": "public",
-      "values": [
-        "user",
-        "assistant"
-      ]
+      "values": ["user", "assistant"]
     },
     "public.signal_stance": {
       "name": "signal_stance",
       "schema": "public",
-      "values": [
-        "on_exam",
-        "not_on_exam",
-        "info"
-      ]
+      "values": ["on_exam", "not_on_exam", "info"]
     },
     "public.vote_value": {
       "name": "vote_value",
       "schema": "public",
-      "values": [
-        "confirm",
-        "dispute"
-      ]
+      "values": ["confirm", "dispute"]
     }
   },
   "schemas": {},
