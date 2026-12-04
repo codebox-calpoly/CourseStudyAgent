@@ -1,0 +1,161 @@
+import { Inngest, NonRetriableError } from "inngest";
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  createIngestFile,
+  ingestFile,
+  type ChunkToSave,
+  type FileStatus,
+  type IngestFileDatabase,
+  type IngestibleFile,
+} from "./ingestFile";
+
+vi.mock("server-only", () => ({}));
+
+type Step = {
+  run<T>(id: string, handler: () => T | Promise<T>): Promise<T>;
+};
+
+type Handler = (context: {
+  event: { data: { fileId: string } };
+  step: Step;
+}) => Promise<unknown>;
+
+type FailureHandler = (context: {
+  event: { data: { event: { data: { fileId: string } } } };
+  step: Step;
+}) => Promise<unknown>;
+
+const step: Step = {
+  run: async (_id, handler) => handler(),
+};
+
+function createDatabase(file: IngestibleFile) {
+  const savedChunks: ChunkToSave[] = [];
+  const database: IngestFileDatabase = {
+    loadFile: vi.fn(async () => file),
+    replaceFileChunks: vi.fn(async (_fileId, chunks) => {
+      savedChunks.splice(0, savedChunks.length, ...chunks);
+    }),
+    setFileStatus: vi.fn(async (_fileId, status) => {
+      file.status = status;
+    }),
+  };
+
+  return { database, savedChunks };
+}
+
+function createJob(
+  database: IngestFileDatabase,
+  overrides: {
+    downloadFile?: () => Promise<Uint8Array>;
+    embedTexts?: (texts: string[]) => Promise<number[][]>;
+  } = {},
+) {
+  const job = createIngestFile({
+    inngest: new Inngest({ id: "ingest-file-test" }),
+    database,
+    downloadFile:
+      overrides.downloadFile ??
+      (async () => new TextEncoder().encode("searchable course material")),
+    embedTexts:
+      overrides.embedTexts ??
+      (async (texts) => texts.map(() => [0.1, 0.2, 0.3])),
+  });
+
+  return {
+    handler: (job as unknown as { fn: Handler }).fn,
+    failureHandler: job.opts.onFailure as FailureHandler,
+    options: job.opts,
+  };
+}
+
+function pendingFile(): IngestibleFile {
+  return {
+    id: "file-1",
+    classId: "class-1",
+    storagePath: "classes/class-1/file-1.txt",
+    status: "pending",
+  };
+}
+
+describe("ingestFile", () => {
+  it("exports the registered Inngest function", () => {
+    expect(ingestFile.id()).toBe("ingest-file");
+  });
+
+  it("saves chunks with the class id and marks a good file ready", async () => {
+    const file = pendingFile();
+    const { database, savedChunks } = createDatabase(file);
+    const { handler } = createJob(database);
+
+    await handler({ event: { data: { fileId: file.id } }, step });
+
+    expect(file.status).toBe("ready");
+    expect(savedChunks).toEqual([
+      {
+        fileId: file.id,
+        classId: file.classId,
+        content: "searchable course material",
+        embedding: [0.1, 0.2, 0.3],
+      },
+    ]);
+  });
+
+  it("does not save chunks again when the file is already ready", async () => {
+    const file = pendingFile();
+    const { database } = createDatabase(file);
+    const { handler } = createJob(database);
+    const context = { event: { data: { fileId: file.id } }, step };
+
+    await handler(context);
+    await handler(context);
+
+    expect(database.replaceFileChunks).toHaveBeenCalledTimes(1);
+  });
+
+  it("configures three total attempts and marks an exhausted job failed", async () => {
+    const file = pendingFile();
+    const { database } = createDatabase(file);
+    const { handler, failureHandler, options } = createJob(database, {
+      embedTexts: async () => {
+        throw new Error("embedding service unavailable");
+      },
+    });
+
+    expect(options.retries).toBe(2);
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await expect(
+        handler({ event: { data: { fileId: file.id } }, step }),
+      ).rejects.toThrow("embedding service unavailable");
+    }
+
+    await failureHandler({
+      event: { data: { event: { data: { fileId: file.id } } } },
+      step,
+    });
+
+    expect(file.status satisfies FileStatus).toBe("failed");
+  });
+
+  it("rejects an unsupported real type and marks the file failed", async () => {
+    const file = pendingFile();
+    const { database } = createDatabase(file);
+    const { handler, failureHandler } = createJob(database, {
+      downloadFile: async () => new Uint8Array([0, 1, 2, 3]),
+    });
+
+    await expect(
+      handler({ event: { data: { fileId: file.id } }, step }),
+    ).rejects.toBeInstanceOf(NonRetriableError);
+
+    await failureHandler({
+      event: { data: { event: { data: { fileId: file.id } } } },
+      step,
+    });
+
+    expect(file.status).toBe("failed");
+    expect(database.replaceFileChunks).not.toHaveBeenCalled();
+  });
+});

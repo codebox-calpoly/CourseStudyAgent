@@ -19,6 +19,7 @@
   "dependencies": {
     "ai": "^7.0.173",
     "drizzle-orm": "^0.45.4",
+    "inngest": "^4.27.0",
     "jszip": "^3.10.2",
     "next": "16.4.5",
     "postgres": "^4.1.1",
