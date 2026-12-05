@@ -346,7 +346,7 @@ email_optional = false
 enabled = true
 client_id = "env(SUPABASE_AUTH_EXTERNAL_AZURE_CLIENT_ID)"
 secret = "env(SUPABASE_AUTH_EXTERNAL_AZURE_SECRET)"
-url = "env(SUPABASE_AUTH_EXTERNAL_AZURE_URL)"
+url = "https://login.microsoftonline.com/1b0d02db-fc9e-4495-9537-1d379cca2ae7"
 
 # Allow Solana wallet holders to sign in to your project via the Sign in with Solana (SIWS) standard.
 # You can configure "web3" rate limit in the [auth.rate_limit] section and set up [auth.captcha] if self-hosting.
