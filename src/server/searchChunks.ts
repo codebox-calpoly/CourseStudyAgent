@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, cosineDistance, eq, sql } from "drizzle-orm";
+import { and, cosineDistance, eq, inArray, sql } from "drizzle-orm";
 
 import { rankSources } from "@/lib/rankSources";
 import { embedTexts } from "@/server/ai";
@@ -37,11 +37,10 @@ export async function searchChunks(
   const similarity = sql<number>`greatest(0, least(1, 1 - (${distance})))`
     .mapWith(Number)
     .as("similarity");
-  const allowedClassIds = sql`ARRAY[${sql.join(
-    classIds.map((classId) => sql`${classId}`),
-    sql`, `,
-  )}]::uuid[]`;
-
+  const date =
+    sql<Date>`coalesce(${files.taughtOn}::timestamp with time zone, ${files.createdAt})`.as(
+      "date",
+    );
   return db
     .select({
       id: chunks.id,
@@ -51,14 +50,14 @@ export async function searchChunks(
       uploadedBy: files.uploadedBy,
       similarity,
       kind: files.kind,
-      date: files.createdAt,
+      date,
     })
     .from(chunks)
     .innerJoin(
       files,
       and(eq(chunks.fileId, files.id), eq(chunks.classId, files.classId)),
     )
-    .where(sql`${chunks.classId} = ANY(${allowedClassIds})`)
+    .where(inArray(chunks.classId, classIds))
     .orderBy(distance)
     .limit(limit);
 }
