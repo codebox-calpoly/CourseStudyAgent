@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { validateUpload } from "@/lib/validateUpload";
 import { requireUser, UnauthorizedError } from "@/server/auth";
+import { getDb } from "@/server/db";
+import { files } from "@/server/db/schema";
 
 const uploadRequestSchema = z.object({
   name: z.string().trim().min(1),
@@ -127,8 +129,8 @@ async function unavailableIsMember(): Promise<boolean> {
   throw new Error("Membership integration is not available");
 }
 
-async function unavailableCreatePendingFile(): Promise<void> {
-  throw new Error("Database integration is not available");
+async function createPendingFile(file: PendingFile): Promise<void> {
+  await getDb().insert(files).values(file);
 }
 
 async function unavailableCreateSignedUploadUrl(): Promise<string> {
@@ -140,6 +142,6 @@ export const POST = createUploadHandler({
   requireUser,
   isMember: unavailableIsMember,
   createFileId: () => crypto.randomUUID(),
-  createPendingFile: unavailableCreatePendingFile,
+  createPendingFile,
   createSignedUploadUrl: unavailableCreateSignedUploadUrl,
 });
