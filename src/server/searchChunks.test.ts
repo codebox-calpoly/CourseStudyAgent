@@ -6,13 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { EMBEDDING_DIMENSIONS } from "@/lib/aiConfig";
 import { getDb } from "@/server/db";
-import {
-  chunks,
-  classes,
-  files,
-  prerequisites,
-  users,
-} from "@/server/db/schema";
+import { chunks, classes, files, prerequisites } from "@/server/db/schema";
 
 vi.mock("server-only", () => ({}));
 
@@ -155,7 +149,6 @@ describe.skipIf(!databaseUrl)("searchChunks database integration", () => {
     db = getDb();
 
     await db.insert(authUsers).values({ id: uploaderId });
-    await db.insert(users).values({ id: uploaderId });
     await db.insert(classes).values([
       {
         id: classAId,
