@@ -372,7 +372,18 @@ paths:
         2. citations: { citations } supplies entries with { number, label, date }.
            Citation markers such as [1] match number. A classmate's notes use a
            material-kind label such as "a classmate's notes", never a filename.
-        3. done: { conversationId } identifies the conversation for follow-ups.
+        3. suggestion (optional): { content, topic, stance } offers an anonymous
+           tip for the student to review. stance is on_exam, not_on_exam or info.
+           It is not saved or shared; only an explicit student action through
+           POST /api/classes/{id}/signals shares it. Skip for embargoed or
+           confidential questions. Detection runs after the answer commits and
+           has a three-second deadline. Failure, timeout or no tip omits this
+           event without preventing done. Replays omit suggestions because the
+           original guardrail label is not stored.
+        4. done: { conversationId } identifies the conversation for follow-ups.
+
+        The optional suggestion event is proposed in #74 and requires Snehil's
+        approval before this contract is frozen.
 
         Failures return the documented HTTP status and JSON error before SSE
         starts; the draft defines no midstream error event. A dropped stream
@@ -414,6 +425,9 @@ paths:
 
                 event: citations
                 data: {"citations":[{"number":1,"label":"a classmate's notes","date":"2026-11-18"}]}
+
+                event: suggestion
+                data: {"content":"The exam skips chapter 4, according to the professor.","topic":"Chapter 4","stance":"not_on_exam"}
 
                 event: done
                 data: {"conversationId":"44444444-4444-4444-8444-444444444444"}
@@ -1001,9 +1015,21 @@ components:
     ChatResult:
       type: object
       additionalProperties: false
-      description: Mock-only combination of the draft's message, citations, and done event payloads.
+      description: Mock-only combination of the draft's message, citations, optional suggestion, and done event payloads.
       required: [conversationId, text, citations]
       properties:
+        suggestion:
+          type: object
+          additionalProperties: false
+          required: [content, topic, stance]
+          properties:
+            content:
+              type: string
+            topic:
+              type: string
+            stance:
+              type: string
+              enum: [on_exam, not_on_exam, info]
         conversationId:
           $ref: "#/components/schemas/ResourceId"
         text:
