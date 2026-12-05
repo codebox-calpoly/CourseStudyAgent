@@ -1,18 +1,21 @@
-# Chat route draft (#44)
+# Chat integration (#68)
 
-This implementation is **not ready to merge or enable**. The public POST entry point intentionally returns 503 until real dependencies are connected. The tested orchestration is `createChatHandler`; `createProductionChatHandler` supplies membership checks, class scope, model calls, rate limiting, persistence and logging.
+This integration branch replaces the placeholder POST with the composed production handler. It includes pending dependency PRs for verification; do not merge it ahead of those dependencies. Missing model configuration still returns 503 intentionally. The model IDs and prices remain pending as requested by the user.
 
 ## Integration checklist
 
-- Merge class scope (#45 / PR #55).
-- Connect #41's signed-in user adapter; normalize its unauthenticated error to `ChatHttpError(401, ...)`. Do not convert network/server failures to authenticated users.
-- Apply #47's chat-table migration (currently PR #54). The SQL store follows that proposed schema; verify against its final migration.
-- Connect #49's retrieval function to the `Source` contract below.
-- Connect #50's classifier only after Snehil reviews the scenarios in PR #56 and the classifier is implemented and tested.
-- Tech leads choose `CHAT_MODEL` and the single `BACKUP_CHAT_MODEL` constant, plus their current token pricing for `estimateCost`. Unknown usage or pricing is reported as null, not zero.
-- Coordinate this SSE/request format with #46 before the API spec is frozen.
-- Replace the draft POST with the composed handler and run the HTTP acceptance cases against the real route.
-- Run the opt-in PostgreSQL tests and a signed-in end-to-end conversation once the local DB/auth setup is available.
+- [x] Connect merged class scope and Supabase authentication; UnauthorizedError maps to 401.
+- [x] Use shared requireMember from the history PR; ForbiddenError maps to 403. This is the helper portion of #65, not its unrelated class routes.
+- [x] Align store inserts with #47's final required class_id fields and retain compound foreign keys (#80).
+- [x] Connect #49 retrieval from the unmerged #64 branch. Enrich professorReleased from the trusted files table and validate class scope.
+- [x] Connect the contextual classifier from #76 and optional suggestions from #78.
+- [x] Export the composed POST and test it with fake external providers; test actual PostgreSQL-backed persistence using PGlite.
+- [x] Implement per-token cost calculation with named constants. Unknown prices return null, never zero.
+- [ ] Select primary/backup model IDs and per-token prices. No live-model choices have been invented.
+- [ ] Merge the dependency PRs (#64, #76, #77, #78, #80) before this integration.
+- [ ] Approve the optional suggestion SSE event in #79 / OpenAPI #75.
+- [ ] Agree on prerequisite citations: #47's same-class foreign keys reject them. The adapter currently fails closed with 503 when retrieval includes such a source; it does not silently omit sources or weaken constraints.
+- [ ] Run the local Supabase acceptance test and real signed-in end-to-end flow. Docker/PostgreSQL services and auth credentials are not available in this workspace.
 
 ## Contracts for teammate review
 
@@ -24,7 +27,7 @@ POST body: `{ message, idempotencyKey, conversationId? }`. Omit `conversationId`
 
 Errors use `{ error: string }`: 400 malformed input, 401 signed out, 403 nonmember/foreign conversation, 409 key conflict, 429 rate limit, 503 unavailable model/storage/integration.
 
-Successful response is `text/event-stream` with three named events:
+Successful response is `text/event-stream` with message, citations and done events, plus the optional suggestion described below:
 
 ```text
 event: message

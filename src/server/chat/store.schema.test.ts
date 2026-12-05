@@ -5,7 +5,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { createMessageStore, type ChatDatabase } from "./store";
-import { createChatHandler } from "./handler";
+import { createProductionChatHandler } from "./production";
 import type { ChatDependencies } from "./types";
 
 const client = new PGlite();
@@ -125,7 +125,7 @@ it("delivers SSE and stores both messages and private citations with fake auth/m
     backupModel: "fake/backup",
     estimateCost: () => null,
   };
-  const response = await createChatHandler(deps)(
+  const response = await createProductionChatHandler(deps)(
     new Request("http://localhost/chat", {
       method: "POST",
       body: JSON.stringify({
