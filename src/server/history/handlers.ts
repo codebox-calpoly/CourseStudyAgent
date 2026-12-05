@@ -145,7 +145,10 @@ export function createHistoryHandlers(
           .orderBy(asc(messageCitations.citationNumber));
         return Response.json(
           rows.map((row) => ({
-            ...row,
+            messageId: row.id,
+            role: row.role,
+            content: row.content,
+            createdAt: row.createdAt,
             citations: sources
               .filter((source) => source.messageId === row.id)
               .map((source) =>
