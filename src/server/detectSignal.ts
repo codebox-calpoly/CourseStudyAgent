@@ -6,6 +6,7 @@ import {
   type LanguageModel,
 } from "ai";
 import { z } from "zod";
+import { signalStance } from "./db/schema";
 import {
   getChatModel,
   getRequestSignal,
@@ -16,8 +17,7 @@ const signalSchema = z
   .object({
     content: z.string().trim().min(1),
     topic: z.string().trim().min(1),
-    // Switch to signalStance.enumValues after schema PR #36 merges.
-    stance: z.enum(["on_exam", "not_on_exam", "info"]),
+    stance: z.enum(signalStance.enumValues),
   })
   .strict();
 
@@ -40,19 +40,33 @@ const instructions = [
 export async function detectSignal(
   message: string,
   model?: LanguageModel,
-  options: AIRequestOptions = {},
+  options: AIRequestOptions & {
+    onUsage?: (usage: {
+      inputTokens: number | null;
+      outputTokens: number | null;
+    }) => void;
+  } = {},
 ): Promise<DetectedSignal | null> {
   if (!message.trim()) return null;
+  let usage: { inputTokens: number | null; outputTokens: number | null } = {
+    inputTokens: null,
+    outputTokens: null,
+  };
   try {
-    const { output } = await generateText({
+    const result = await generateText({
       model: model ?? getChatModel(),
       maxOutputTokens: 512,
+      maxRetries: 0,
       abortSignal: getRequestSignal(options.abortSignal),
       system: instructions,
       prompt: JSON.stringify({ message }),
       output: Output.object({ schema: detectionSchema }),
     });
-    return output.signal;
+    usage = {
+      inputTokens: result.usage.inputTokens ?? null,
+      outputTokens: result.usage.outputTokens ?? null,
+    };
+    return result.output.signal;
   } catch (error) {
     if (NoObjectGeneratedError.isInstance(error)) {
       console.warn("detectSignal: invalid model output", {
@@ -63,5 +77,7 @@ export async function detectSignal(
     }
     // Keep configuration/network failures distinguishable from "no tip".
     throw error;
+  } finally {
+    options.onUsage?.(usage);
   }
 }
