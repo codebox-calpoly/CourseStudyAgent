@@ -1,5 +1,5 @@
 import { signalScore } from "./signalScore";
-// import type { fileKind } from "@/server/db/schema";
+import type { fileKind } from "@/server/db/schema";
 
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 const RECENCY_HALF_LIFE_DAYS = 120;
@@ -8,9 +8,7 @@ const MIN_RECENCY = 0.25;
 export type SourceCandidate = {
   id: string;
   similarity: number;
-  // kind: (typeof fileKind.enumValues)[number] | "signal";
-  // Remove next line, uncomment above code
-  kind: "lecture_notes" | "notes" | "rubric" | "past_exam" | "signal";
+  kind: (typeof fileKind.enumValues)[number] | "signal";
   date: Date;
   confirms?: number;
   disputes?: number;
