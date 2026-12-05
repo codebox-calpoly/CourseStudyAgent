@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const mocks = vi.hoisted(() => ({
+  embed: vi.fn(),
   user: vi.fn(),
   member: vi.fn(),
   retrieve: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("../membership", () => ({
   requireMember: mocks.member,
   ForbiddenError: class ForbiddenError extends Error {},
 }));
+vi.mock("../ai", () => ({ embedTexts: mocks.embed }));
 vi.mock("../searchChunks", () => ({ retrieve: mocks.retrieve }));
 vi.mock("../guardrail", () => ({ classifyQuestion: mocks.classify }));
 vi.mock("../getClassScope", () => ({
@@ -98,11 +100,17 @@ it("uses the composed POST with trusted release metadata and returns SSE", async
   expect(response.status).toBe(200);
   expect(await response.text()).toContain("event: done");
   expect(mocks.member).toHaveBeenCalledWith(expect.anything(), "me", classId);
-  expect(mocks.retrieve).toHaveBeenCalledWith([classId], "Explain");
+  expect(mocks.retrieve).toHaveBeenCalledWith(
+    [classId],
+    "Explain",
+    expect.objectContaining({ embedTexts: expect.any(Function) }),
+  );
   expect(mocks.classify).toHaveBeenCalledWith(
     expect.objectContaining({
       files: [expect.objectContaining({ professorReleased: true })],
     }),
+    undefined,
+    expect.objectContaining({ onUsage: expect.any(Function) }),
   );
 });
 it("maps UnauthorizedError to 401 and ForbiddenError to 403", async () => {
@@ -118,4 +126,53 @@ it("does not silently bypass the schema for prerequisite-class citations", async
   ]);
   expect((await run()).status).toBe(503);
   expect(mocks.classify).not.toHaveBeenCalled();
+});
+
+it("logs classifier and embedding attempts with request identity and known usage", async () => {
+  mocks.embed.mockImplementation(async (_texts, _model, options) => {
+    options.onUsage({ inputTokens: 12, outputTokens: 0 });
+    return [[0.1]];
+  });
+  const sources = [
+    {
+      id: "chunk",
+      text: "Concept details",
+      fileId: "file",
+      fileName: "own.pdf",
+      uploadedBy: "me",
+      similarity: 0.9,
+      kind: "notes",
+      date: new Date("2026-11-01"),
+    },
+  ];
+  mocks.retrieve.mockImplementation(async (_ids, question, dependencies) => {
+    await dependencies.embedTexts([question]);
+    return sources;
+  });
+  mocks.classify.mockImplementation(async (_input, _model, options) => {
+    options.onUsage({ inputTokens: 9, outputTokens: 2 });
+    return "answer";
+  });
+  await (await run()).text();
+  const logs = mocks.log.mock.calls.map(([line]) => JSON.parse(line));
+  expect(logs).toContainEqual(
+    expect.objectContaining({
+      model: "openai/text-embedding-3-small",
+      inputTokens: 12,
+      outputTokens: 0,
+      userId: "me",
+      classId,
+      outcome: "success",
+    }),
+  );
+  expect(logs).toContainEqual(
+    expect.objectContaining({
+      model: "fake/primary",
+      inputTokens: 9,
+      outputTokens: 2,
+      userId: "me",
+      classId,
+      outcome: "success",
+    }),
+  );
 });

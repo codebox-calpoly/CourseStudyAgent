@@ -121,6 +121,7 @@ it("delivers SSE and stores both messages and private citations with fake auth/m
     }),
     saveMessage: store,
     logUsage: vi.fn(),
+    detectSignal: async () => null,
     primaryModel: "fake/primary",
     backupModel: "fake/backup",
     estimateCost: () => null,

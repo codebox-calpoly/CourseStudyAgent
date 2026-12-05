@@ -48,7 +48,7 @@ Private filenames and text are withheld from the answer model; numbered source s
 
 The store holds a PostgreSQL transaction and user/class advisory lock during generation to serialize concurrent retries without adding tables beyond #47. It saves the user message, assistant response and citations in that transaction. Citation failure rolls everything back. Model attempts each time out after 30 seconds; primary gets one retry, then backup gets one attempt. Retrieval/classification time is additional. A future durable processing-state design could avoid holding a DB connection during generation. In-memory rate limits apply per process only.
 
-Usage logs currently cover answer-model attempts. Retrieval embedding usage and classifier-model usage need accounting hooks from their adapters before claiming that every model call is covered. Failed/cancelled attempts may not expose provider token counts; those remain null.
+Usage logs cover answer, retrieval-embedding, classifier and tip-detector attempts. SDK callbacks supply known token counts; failed/cancelled attempts may not expose counts and remain null. Prices remain null until the configured model has known pricing.
 
 ## Validation
 
