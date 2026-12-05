@@ -89,7 +89,7 @@ describe("message persistence transaction", () => {
     expect(db.transaction).toHaveBeenCalledTimes(1);
     expect(state.map((row) => row.role)).toEqual(["user", "assistant"]);
     expect(queries.at(-1)?.sql).toContain("insert into message_citations");
-    expect(queries.at(-1)?.params).toEqual(["answer", "chunk", 1]);
+    expect(queries.at(-1)?.params).toEqual(["answer", "chunk", 1, "class"]);
     expect(result.citations).toEqual([
       { number: 1, label: "my notes", date: "2026-11-01" },
     ]);
