@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { expect, it } from "vitest";
 
-it("enforces row isolation for students, professors, storage, and server roles", async () => {
+async function checkIsolation(scenario: string) {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is required for RLS isolation tests");
   const parsed = new URL(url);
@@ -74,11 +74,11 @@ it("enforces row isolation for students, professors, storage, and server roles",
         await tx`insert into public.conversations (id, class_id, user_id) values
         (${conversationA}, ${classA}, ${a}), (${conversationB}, ${classA}, ${b}),
         (${conversationOther}, ${classB}, ${outsider})`;
-        await tx`insert into public.messages (id, conversation_id, role, content) values
-        (${messageA}, ${conversationA}, 'user', 'a'), (${messageB}, ${conversationB}, 'user', 'b'),
-        (${messageOther}, ${conversationOther}, 'user', 'other')`;
-        await tx`insert into public.message_citations (id, message_id, chunk_id, citation_number) values
-        (${citationA}, ${messageA}, ${chunk}, 1), (${citationB}, ${messageB}, ${chunk}, 1)`;
+        await tx`insert into public.messages (id, conversation_id, class_id, role, content) values
+        (${messageA}, ${conversationA}, ${classA}, 'user', 'a'), (${messageB}, ${conversationB}, ${classA}, 'user', 'b'),
+        (${messageOther}, ${conversationOther}, ${classB}, 'user', 'other')`;
+        await tx`insert into public.message_citations (id, message_id, chunk_id, class_id, citation_number) values
+        (${citationA}, ${messageA}, ${chunk}, ${classA}, 1), (${citationB}, ${messageB}, ${chunk}, ${classA}, 1)`;
         await tx`insert into public.signals (id, class_id, author_id, content) values
         (${signalA}, ${classA}, ${a}, 'a'), (${signalB}, ${classB}, ${outsider}, 'b')`;
         await tx`insert into public.votes (id, signal_id, user_id, value) values
@@ -92,116 +92,131 @@ it("enforces row isolation for students, professors, storage, and server roles",
         await tx`set local role authenticated`;
         await tx`select set_config('request.jwt.claim.sub', ${a}, true)`;
         const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
-        expect(
-          ids(
-            await tx`select id from public.users where id = any(${[a, b, professor, outsider]}::uuid[])`,
-          ),
-        ).toEqual([a]);
-        expect(
-          ids(
-            await tx`select id from public.classes where id = any(${[classA, classB]}::uuid[])`,
-          ),
-        ).toEqual([classA]);
-        expect(
-          ids(
-            await tx`select id from public.memberships where user_id = any(${[a, b, professor, outsider]}::uuid[])`,
-          ),
-        ).toHaveLength(1);
-        expect(
-          ids(
-            await tx`select id from public.files where id = any(${[fileA, fileB, fileOther]}::uuid[])`,
-          ),
-        ).toEqual([fileA]);
-        expect(
-          (
-            await tx`select name from storage.objects where bucket_id = 'course-files' and name = any(${[pathA, pathB, pathOther]}::text[])`
-          ).map((row) => row.name),
-        ).toEqual([pathA]);
-        expect(
-          await tx`select id from public.chunks where id = any(${[chunk]}::uuid[])`,
-        ).toEqual([]);
-        expect(
-          ids(
-            await tx`select id from public.conversations where id = any(${[conversationA, conversationB, conversationOther]}::uuid[])`,
-          ),
-        ).toEqual([conversationA]);
-        expect(
-          ids(
-            await tx`select id from public.messages where id = any(${[messageA, messageB, messageOther]}::uuid[])`,
-          ),
-        ).toEqual([messageA]);
-        expect(
-          ids(
-            await tx`select id from public.message_citations where id = any(${[citationA, citationB]}::uuid[])`,
-          ),
-        ).toEqual([citationA]);
-        expect(
-          ids(
-            await tx`select id from public.signals where id = any(${[signalA, signalB]}::uuid[])`,
-          ),
-        ).toEqual([signalA]);
-        expect(
-          ids(
-            await tx`select id from public.votes where id = any(${[voteA, voteB]}::uuid[])`,
-          ),
-        ).toEqual([voteA]);
-        expect(
-          ids(
-            await tx`select id from public.exam_reports where id = any(${[reportA, reportB]}::uuid[])`,
-          ),
-        ).toEqual([reportA]);
-        expect(
-          await tx`select id from public.join_codes where id = any(${[joinA, joinB]}::uuid[])`,
-        ).toEqual([]);
-        expect(
-          await tx`select id from public.prerequisites where id = any(${[prerequisite]}::uuid[])`,
-        ).toEqual([]);
-        await expect(
-          tx.savepoint(
-            (sp) =>
-              sp`insert into public.memberships (user_id, class_id, role) values (${a}, ${classB}, 'professor')`,
-          ),
-        ).rejects.toThrow();
-        await expect(
-          tx.savepoint(
-            (sp) =>
-              sp`update public.memberships set role = 'professor' where user_id = ${a}`,
-          ),
-        ).resolves.toHaveLength(0);
-
-        await tx`select set_config('request.jwt.claim.sub', ${professor}, true)`;
-        expect(
-          ids(
-            await tx`select id from public.files where id = any(${[fileA, fileB, fileOther]}::uuid[]) order by id`,
-          ),
-        ).toEqual([fileA, fileB].sort());
-        expect(
-          (
-            await tx`select name from storage.objects where bucket_id = 'course-files' and name = any(${[pathA, pathB, pathOther]}::text[]) order by name`
-          ).map((row) => row.name),
-        ).toEqual([pathA, pathB].sort());
-        expect(
-          await tx`select id from public.messages where id = any(${[messageA, messageB, messageOther]}::uuid[])`,
-        ).toEqual([]);
-
-        await tx`set local role anon`;
-        expect(
-          await tx`select id from public.files where id = any(${[fileA, fileB, fileOther]}::uuid[])`,
-        ).toEqual([]);
-        expect(
-          await tx`select name from storage.objects where bucket_id = 'course-files' and name = any(${[pathA, pathB, pathOther]}::text[])`,
-        ).toEqual([]);
-        await tx`set local role service_role`;
-        expect(
-          ids(
+        if (scenario === "student identity and classes") {
+          expect(
+            ids(
+              await tx`select id from public.users where id = any(${[a, b, professor, outsider]}::uuid[])`,
+            ),
+          ).toEqual([a]);
+          expect(
+            ids(
+              await tx`select id from public.classes where id = any(${[classA, classB]}::uuid[])`,
+            ),
+          ).toEqual([classA]);
+          expect(
+            ids(
+              await tx`select id from public.memberships where user_id = any(${[a, b, professor, outsider]}::uuid[])`,
+            ),
+          ).toHaveLength(1);
+        }
+        if (scenario === "student files and storage") {
+          expect(
+            ids(
+              await tx`select id from public.files where id = any(${[fileA, fileB, fileOther]}::uuid[])`,
+            ),
+          ).toEqual([fileA]);
+          expect(
+            (
+              await tx`select name from storage.objects where bucket_id = 'course-files' and name = any(${[pathA, pathB, pathOther]}::text[])`
+            ).map((row) => row.name),
+          ).toEqual([pathA]);
+          expect(
             await tx`select id from public.chunks where id = any(${[chunk]}::uuid[])`,
-          ),
-        ).toEqual([chunk]);
-        expect(
-          ids(
-            await tx`select id from public.files where id = any(${[fileA, fileB, fileOther]}::uuid[]) order by id`,
-          ),
-        ).toEqual([fileA, fileB, fileOther].sort());
+          ).toEqual([]);
+        }
+        if (scenario === "student conversations and messages") {
+          expect(
+            ids(
+              await tx`select id from public.conversations where id = any(${[conversationA, conversationB, conversationOther]}::uuid[])`,
+            ),
+          ).toEqual([conversationA]);
+          expect(
+            ids(
+              await tx`select id from public.messages where id = any(${[messageA, messageB, messageOther]}::uuid[])`,
+            ),
+          ).toEqual([messageA]);
+          expect(
+            ids(
+              await tx`select id from public.message_citations where id = any(${[citationA, citationB]}::uuid[])`,
+            ),
+          ).toEqual([citationA]);
+        }
+        if (scenario === "student reports and membership writes") {
+          expect(
+            ids(
+              await tx`select id from public.exam_reports where id = any(${[reportA, reportB]}::uuid[])`,
+            ),
+          ).toEqual([reportA]);
+          expect(
+            await tx`select id from public.join_codes where id = any(${[joinA, joinB]}::uuid[])`,
+          ).toEqual([]);
+          expect(
+            await tx`select id from public.prerequisites where id = any(${[prerequisite]}::uuid[])`,
+          ).toEqual([]);
+          await expect(
+            tx.savepoint(
+              (sp) =>
+                sp`insert into public.memberships (user_id, class_id, role) values (${a}, ${classB}, 'professor')`,
+            ),
+          ).rejects.toThrow();
+          await expect(
+            tx.savepoint(
+              (sp) =>
+                sp`update public.memberships set role = 'professor' where user_id = ${a}`,
+            ),
+          ).resolves.toHaveLength(0);
+        }
+        if (scenario === "private signals and votes") {
+          expect(
+            await tx`select author_id from public.signals where id = ${signalA}`,
+          ).toEqual([]);
+          expect(
+            await tx`select user_id from public.votes where id = ${voteA}`,
+          ).toEqual([]);
+        }
+
+        if (scenario === "professor access") {
+          await tx`select set_config('request.jwt.claim.sub', ${professor}, true)`;
+          expect(
+            ids(
+              await tx`select id from public.files where id = any(${[fileA, fileB, fileOther]}::uuid[]) order by id`,
+            ),
+          ).toEqual([fileA, fileB].sort());
+          expect(
+            (
+              await tx`select name from storage.objects where bucket_id = 'course-files' and name = any(${[pathA, pathB, pathOther]}::text[]) order by name`
+            ).map((row) => row.name),
+          ).toEqual([pathA, pathB].sort());
+          expect(
+            await tx`select id from public.messages where id = any(${[messageA, messageB, messageOther]}::uuid[])`,
+          ).toEqual([]);
+        }
+        if (scenario === "anonymous and service roles") {
+          await tx`set local role anon`;
+          expect(
+            await tx`select id from public.files where id = any(${[fileA, fileB, fileOther]}::uuid[])`,
+          ).toEqual([]);
+          expect(
+            await tx`select name from storage.objects where bucket_id = 'course-files' and name = any(${[pathA, pathB, pathOther]}::text[])`,
+          ).toEqual([]);
+          await tx`set local role service_role`;
+          expect(
+            ids(
+              await tx`select id from public.chunks where id = any(${[chunk]}::uuid[])`,
+            ),
+          ).toEqual([chunk]);
+          expect(
+            ids(
+              await tx`select id from public.files where id = any(${[fileA, fileB, fileOther]}::uuid[]) order by id`,
+            ),
+          ).toEqual([fileA, fileB, fileOther].sort());
+          expect(
+            await tx`select id from public.signals where id = ${signalA}`,
+          ).toHaveLength(1);
+          expect(
+            await tx`select id from public.votes where id = ${voteA}`,
+          ).toHaveLength(1);
+        }
         throw rollback;
       });
       throw new Error("Expected the fixture transaction to roll back");
@@ -211,4 +226,16 @@ it("enforces row isolation for students, professors, storage, and server roles",
   } finally {
     await db.end({ timeout: 5 });
   }
-}, 30000);
+}
+
+for (const scenario of [
+  "student identity and classes",
+  "student files and storage",
+  "student conversations and messages",
+  "student reports and membership writes",
+  "private signals and votes",
+  "professor access",
+  "anonymous and service roles",
+]) {
+  it(`enforces ${scenario}`, () => checkIsolation(scenario), 30000);
+}

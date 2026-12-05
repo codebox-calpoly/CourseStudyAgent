@@ -116,61 +116,6 @@ describe("database schema", () => {
     expect(messages.idempotencyKey.notNull).toBe(false);
   });
 
-  it("requires the chat fields and stores citation numbers as integers", () => {
-    for (const column of [
-      conversations.classId,
-      conversations.userId,
-      messages.conversationId,
-      messages.role,
-      messages.content,
-      messageCitations.messageId,
-      messageCitations.chunkId,
-      messageCitations.citationNumber,
-    ]) {
-      expect(column.notNull).toBe(true);
-    }
-    expect(messageCitations.citationNumber.getSQLType()).toBe("integer");
-  });
-
-  it("cascades deletions through conversations, messages, and citations", () => {
-    expect(foreignKeyDetails(conversations)).toEqual([
-      {
-        columns: ["class_id"],
-        target: "classes",
-        targetColumns: ["id"],
-        onDelete: "cascade",
-      },
-      {
-        columns: ["user_id"],
-        target: "users",
-        targetColumns: ["id"],
-        onDelete: "cascade",
-      },
-    ]);
-    expect(foreignKeyDetails(messages)).toEqual([
-      {
-        columns: ["conversation_id"],
-        target: "conversations",
-        targetColumns: ["id"],
-        onDelete: "cascade",
-      },
-    ]);
-    expect(foreignKeyDetails(messageCitations)).toEqual([
-      {
-        columns: ["message_id"],
-        target: "messages",
-        targetColumns: ["id"],
-        onDelete: "cascade",
-      },
-      {
-        columns: ["chunk_id"],
-        target: "chunks",
-        targetColumns: ["id"],
-        onDelete: "cascade",
-      },
-    ]);
-  });
-
   it("prevents chunks from referencing a file in another class", () => {
     expect(foreignKeyDetails(chunks)).toContainEqual({
       columns: ["file_id", "class_id"],

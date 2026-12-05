@@ -9,6 +9,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   vector,
 } from "drizzle-orm/pg-core";
@@ -55,30 +56,40 @@ export const classes = pgTable("classes", {
   professor: text("professor").notNull(),
 });
 
-export const conversations = pgTable("conversations", {
-  id: id(),
-  createdAt: createdAt(),
-  classId: uuid("class_id")
-    .notNull()
-    .references(() => classes.id, { onDelete: "cascade" }),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-});
+export const conversations = pgTable(
+  "conversations",
+  {
+    id: id(),
+    createdAt: createdAt(),
+    classId: uuid("class_id")
+      .notNull()
+      .references(() => classes.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (table) => [unique().on(table.id, table.classId)],
+);
 
 export const messages = pgTable(
   "messages",
   {
     id: id(),
     createdAt: createdAt(),
-    conversationId: uuid("conversation_id")
-      .notNull()
-      .references(() => conversations.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id").notNull(),
+    classId: uuid("class_id").notNull(),
     role: messageRole("role").notNull(),
     content: text("content").notNull(),
     idempotencyKey: text("idempotency_key"),
   },
-  (table) => [unique().on(table.conversationId, table.idempotencyKey)],
+  (table) => [
+    unique().on(table.conversationId, table.idempotencyKey),
+    unique().on(table.id, table.classId),
+    foreignKey({
+      columns: [table.conversationId, table.classId],
+      foreignColumns: [conversations.id, conversations.classId],
+    }).onDelete("cascade"),
+  ],
 );
 
 export const memberships = pgTable(
@@ -125,7 +136,10 @@ export const files = pgTable(
     taughtOn: date("taught_on"),
     professorReleased: boolean("professor_released").default(false).notNull(),
   },
-  (table) => [unique().on(table.id, table.classId)],
+  (table) => [
+    unique().on(table.id, table.classId),
+    uniqueIndex("files_storage_path_unique").on(table.storagePath),
+  ],
 );
 
 export const chunks = pgTable(
@@ -147,20 +161,33 @@ export const chunks = pgTable(
       columns: [table.fileId, table.classId],
       foreignColumns: [files.id, files.classId],
     }).onDelete("cascade"),
+    unique().on(table.id, table.classId),
   ],
 );
 
-export const messageCitations = pgTable("message_citations", {
-  id: id(),
-  createdAt: createdAt(),
-  messageId: uuid("message_id")
-    .notNull()
-    .references(() => messages.id, { onDelete: "cascade" }),
-  chunkId: uuid("chunk_id")
-    .notNull()
-    .references(() => chunks.id, { onDelete: "cascade" }),
-  citationNumber: integer("citation_number").notNull(),
-});
+export const messageCitations = pgTable(
+  "message_citations",
+  {
+    id: id(),
+    createdAt: createdAt(),
+    // Both references must match this class, which messages inherit from their conversation.
+    classId: uuid("class_id").notNull(),
+    messageId: uuid("message_id").notNull(),
+    chunkId: uuid("chunk_id").notNull(),
+    citationNumber: integer("citation_number").notNull(),
+  },
+  (table) => [
+    unique().on(table.messageId, table.citationNumber),
+    foreignKey({
+      columns: [table.messageId, table.classId],
+      foreignColumns: [messages.id, messages.classId],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.chunkId, table.classId],
+      foreignColumns: [chunks.id, chunks.classId],
+    }).onDelete("cascade"),
+  ],
+);
 
 export const signals = pgTable("signals", {
   id: id(),
@@ -261,8 +288,8 @@ export const conversationsRelations = relations(
 
 export const messagesRelations = relations(messages, ({ one, many }) => ({
   conversation: one(conversations, {
-    fields: [messages.conversationId],
-    references: [conversations.id],
+    fields: [messages.conversationId, messages.classId],
+    references: [conversations.id, conversations.classId],
   }),
   citations: many(messageCitations),
 }));
@@ -271,12 +298,12 @@ export const messageCitationsRelations = relations(
   messageCitations,
   ({ one }) => ({
     message: one(messages, {
-      fields: [messageCitations.messageId],
-      references: [messages.id],
+      fields: [messageCitations.messageId, messageCitations.classId],
+      references: [messages.id, messages.classId],
     }),
     chunk: one(chunks, {
-      fields: [messageCitations.chunkId],
-      references: [chunks.id],
+      fields: [messageCitations.chunkId, messageCitations.classId],
+      references: [chunks.id, chunks.classId],
     }),
   }),
 );

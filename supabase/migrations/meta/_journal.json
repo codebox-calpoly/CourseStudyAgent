@@ -29,6 +29,27 @@
       "when": 1795284481387,
       "tag": "20261121180801_chat_and_file_status",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796172397434,
+      "tag": "20261202004637_citations_same_class",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796173135966,
+      "tag": "20261202005855_unique_message_citation_numbers",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796256000000,
+      "tag": "20261203000000_row_level_security",
+      "breakpoints": true
     }
   ]
 }

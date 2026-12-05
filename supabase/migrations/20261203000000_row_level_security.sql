@@ -23,10 +23,6 @@ CREATE POLICY classes_read_member ON public.classes FOR SELECT TO authenticated
 CREATE POLICY files_read_owner_or_professor ON public.files FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.memberships m WHERE m.class_id = files.class_id
     AND m.user_id = (SELECT auth.uid()) AND (files.uploaded_by = m.user_id OR m.role = 'professor')));
-CREATE POLICY signals_read_member ON public.signals FOR SELECT TO authenticated
-  USING (EXISTS (SELECT 1 FROM public.memberships m WHERE m.class_id = signals.class_id AND m.user_id = (SELECT auth.uid())));
-CREATE POLICY votes_read_member ON public.votes FOR SELECT TO authenticated
-  USING (EXISTS (SELECT 1 FROM public.signals s WHERE s.id = votes.signal_id));
 CREATE POLICY exam_reports_read_member ON public.exam_reports FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.memberships m WHERE m.class_id = exam_reports.class_id AND m.user_id = (SELECT auth.uid())));
 CREATE POLICY prerequisites_read_members ON public.prerequisites FOR SELECT TO authenticated
@@ -35,11 +31,13 @@ CREATE POLICY prerequisites_read_members ON public.prerequisites FOR SELECT TO a
 CREATE POLICY conversations_read_owner ON public.conversations FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()) AND EXISTS (SELECT 1 FROM public.memberships m
     WHERE m.class_id = conversations.class_id AND m.user_id = (SELECT auth.uid())));
+-- Subqueries below are also filtered by RLS on conversations and messages.
 CREATE POLICY messages_read_owner ON public.messages FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.conversations c WHERE c.id = messages.conversation_id));
 CREATE POLICY citations_read_owner ON public.message_citations FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.messages m WHERE m.id = message_citations.message_id));
--- join_codes and chunks deliberately have no client policies.
+-- join_codes, chunks, signals and votes deliberately have no client policies.
+-- Signals and votes contain identities that must not be exposed to classmates.
 
 -- The bucket must stay private: public URLs bypass storage.objects policies.
 -- A path must identify one file, or an unrelated file row could grant access
