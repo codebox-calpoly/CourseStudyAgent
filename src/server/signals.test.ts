@@ -182,7 +182,7 @@ test.skipIf(!hasLocalDatabase())(
             (id) => ({ id }),
           );
           await tx.insert(authUsers).values(identities);
-          await tx.insert(users).values(identities);
+          await tx.insert(users).values(identities).onConflictDoNothing();
           const [course] = await tx
             .insert(classes)
             .values({

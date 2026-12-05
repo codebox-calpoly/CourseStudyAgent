@@ -3,12 +3,14 @@ import {
   boolean,
   date,
   foreignKey,
+  index,
   integer,
   pgEnum,
   pgTable,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   vector,
 } from "drizzle-orm/pg-core";
@@ -135,7 +137,10 @@ export const files = pgTable(
     taughtOn: date("taught_on"),
     professorReleased: boolean("professor_released").default(false).notNull(),
   },
-  (table) => [unique().on(table.id, table.classId)],
+  (table) => [
+    unique().on(table.id, table.classId),
+    uniqueIndex("files_storage_path_unique").on(table.storagePath),
+  ],
 );
 
 export const chunks = pgTable(
@@ -158,6 +163,10 @@ export const chunks = pgTable(
       foreignColumns: [files.id, files.classId],
     }).onDelete("cascade"),
     unique().on(table.id, table.classId),
+    index("chunks_embedding_hnsw_index").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops"),
+    ),
   ],
 );
 
