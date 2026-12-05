@@ -3,6 +3,7 @@ import {
   boolean,
   date,
   foreignKey,
+  index,
   integer,
   pgEnum,
   pgTable,
@@ -158,6 +159,10 @@ export const chunks = pgTable(
       foreignColumns: [files.id, files.classId],
     }).onDelete("cascade"),
     unique().on(table.id, table.classId),
+    index("chunks_embedding_hnsw_index").using(
+      "hnsw",
+      table.embedding.op("vector_cosine_ops"),
+    ),
   ],
 );
 
