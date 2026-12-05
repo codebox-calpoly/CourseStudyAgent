@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { UnauthorizedError } from "@/server/auth";
+
 import { createUploadHandler, type UploadRouteDependencies } from "./route";
+
+vi.mock("server-only", () => ({}));
 
 const CLASS_ID = "550e8400-e29b-41d4-a716-446655440000";
 const USER_ID = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
@@ -62,7 +66,7 @@ describe("POST /api/classes/[id]/uploads", () => {
   }
 
   it("returns 401 when requireUser throws", async () => {
-    requireUser.mockRejectedValue(new Error("No authenticated user"));
+    requireUser.mockRejectedValue(new UnauthorizedError());
 
     const response = await post()(request("{}"), context());
 

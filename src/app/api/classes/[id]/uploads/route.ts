@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { validateUpload } from "@/lib/validateUpload";
+import { requireUser, UnauthorizedError } from "@/server/auth";
 
 const uploadRequestSchema = z.object({
   name: z.string().trim().min(1),
@@ -48,8 +49,12 @@ export function createUploadHandler({
 
     try {
       user = await requireUser();
-    } catch {
-      return errorResponse("Authentication required", 401);
+    } catch (error) {
+      if (error instanceof UnauthorizedError) {
+        return errorResponse(error.message, 401);
+      }
+
+      throw error;
     }
 
     const { id: classId } = await context.params;
@@ -118,10 +123,6 @@ export function createUploadHandler({
   };
 }
 
-async function unavailableRequireUser(): Promise<SignedInUser> {
-  throw new Error("Authentication integration is not available");
-}
-
 async function unavailableIsMember(): Promise<boolean> {
   throw new Error("Membership integration is not available");
 }
@@ -136,7 +137,7 @@ async function unavailableCreateSignedUploadUrl(): Promise<string> {
 
 // Replace these fail-closed placeholders with real services during integration.
 export const POST = createUploadHandler({
-  requireUser: unavailableRequireUser,
+  requireUser,
   isMember: unavailableIsMember,
   createFileId: () => crypto.randomUUID(),
   createPendingFile: unavailableCreatePendingFile,
