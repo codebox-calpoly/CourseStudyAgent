@@ -21,7 +21,14 @@ export function getChatModel(): LanguageModel {
   return gateway(getChatModelId());
 }
 
-export type AIRequestOptions = { abortSignal?: AbortSignal };
+export type ModelTokenUsage = {
+  inputTokens: number | null;
+  outputTokens: number | null;
+};
+export type AIRequestOptions = {
+  abortSignal?: AbortSignal;
+  onUsage?: (usage: ModelTokenUsage) => void;
+};
 
 /** Bound every request while also honoring caller cancellation. */
 export function getRequestSignal(abortSignal?: AbortSignal): AbortSignal {
@@ -35,25 +42,32 @@ export async function embedTexts(
   options: AIRequestOptions = {},
 ): Promise<number[][]> {
   if (texts.length === 0) return [];
-  const { embeddings } = await embedMany({
-    model,
-    values: texts,
-    abortSignal: getRequestSignal(options.abortSignal),
-  });
-  if (embeddings.length !== texts.length) {
-    throw new Error("Expected one embedding per input text");
-  }
-  for (const embedding of embeddings) {
-    if (
-      embedding.length !== EMBEDDING_DIMENSIONS ||
-      embedding.some((value) => !Number.isFinite(value))
-    ) {
-      throw new Error(
-        `Each embedding must contain ${EMBEDDING_DIMENSIONS} finite numbers`,
-      );
+  let tokens: ModelTokenUsage = { inputTokens: null, outputTokens: null };
+  try {
+    const { embeddings, usage } = await embedMany({
+      model,
+      maxRetries: 0,
+      values: texts,
+      abortSignal: getRequestSignal(options.abortSignal),
+    });
+    tokens = { inputTokens: usage.tokens, outputTokens: 0 };
+    if (embeddings.length !== texts.length) {
+      throw new Error("Expected one embedding per input text");
     }
+    for (const embedding of embeddings) {
+      if (
+        embedding.length !== EMBEDDING_DIMENSIONS ||
+        embedding.some((value) => !Number.isFinite(value))
+      ) {
+        throw new Error(
+          `Each embedding must contain ${EMBEDDING_DIMENSIONS} finite numbers`,
+        );
+      }
+    }
+    return embeddings;
+  } finally {
+    options.onUsage?.(tokens);
   }
-  return embeddings;
 }
 
 export async function answerQuestion(
