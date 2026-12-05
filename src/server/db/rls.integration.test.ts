@@ -48,7 +48,7 @@ async function checkIsolation(scenario: string) {
       await db.begin(async (tx) => {
         for (const id of [a, b, professor, outsider]) {
           await tx`insert into auth.users (id) values (${id})`;
-          await tx`insert into public.users (id) values (${id})`;
+          await tx`insert into public.users (id) values (${id}) on conflict (id) do nothing`;
         }
         for (const id of [classA, classB]) {
           await tx`insert into public.classes (id, course, term, section, professor) values (${id}, 'RLS test', 'test', '1', 'test')`;
