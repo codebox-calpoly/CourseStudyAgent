@@ -38,7 +38,7 @@ it.skipIf(!hasLocalDatabase())(
         db.transaction(async (tx) => {
           const userId = randomUUID();
           await tx.insert(authUsers).values({ id: userId });
-          await tx.insert(users).values({ id: userId });
+          await tx.insert(users).values({ id: userId }).onConflictDoNothing();
           const [course] = await tx
             .insert(classes)
             .values({
