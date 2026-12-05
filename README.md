@@ -45,25 +45,41 @@ Layout: `src/app` (routes), `src/components` (UI), `src/lib` (shared helpers), `
 
 After `pnpm install`, run `pnpm mock` to serve the examples in
 [`docs/openapi.yaml`](docs/openapi.yaml) at `http://127.0.0.1:4010`.
-No database, Supabase account, AI key, or real access token is needed.
+No database, Supabase account, AI key, or real session is needed.
 Stop it with Ctrl+C; restart it after editing the specification.
 
-Send `Authorization: Bearer mock-user` and `Accept: application/json`.
-POST and PUT bodies also need `Content-Type: application/json`. Missing or
-malformed authentication data returns 401, but the mock does not verify tokens
-or class membership. Use `Prefer: code=403` to simulate a forbidden response,
+The backend uses Supabase session cookies, matching #62. Same-origin browser
+requests send those automatically; do not add an Authorization header. Supabase
+manages the real cookie names and values.
+
+For the mock, send `Cookie: sb-project-ref-auth-token=mock-user` and
+`Accept: application/json`. This is an illustrative cookie name and fake value,
+not a real Supabase session. POST and PUT bodies also need `Content-Type: application/json`.
+A missing or empty mock session cookie returns 401, and an Authorization header
+alone is not accepted. The mock does not verify real sessions or class membership.
+Use `Prefer: code=403` to simulate a forbidden response,
 or select another documented error with `code=400`, `code=401`, or `code=429`.
 Chat also supports `code=409` for a retry-key conflict and `code=503` for an unavailable backend.
 Errors use `{ error: string }`, including malformed JSON requests.
+The small wrapper around Prism preserves that error format. The bare Prism CLI
+returns an object inside `error` for malformed JSON, which differs from this API's contract.
 
-For example, in a frontend or browser console:
+For example, open the mock origin `http://127.0.0.1:4010` in a browser and run
+this in that page's console to set a fake cookie and fetch the examples:
 
 ```js
+document.cookie = "sb-project-ref-auth-token=mock-user; Path=/; SameSite=Lax";
 const response = await fetch("http://127.0.0.1:4010/api/classes", {
-  headers: { Authorization: "Bearer mock-user", Accept: "application/json" },
+  credentials: "include",
+  headers: { Accept: "application/json" },
 });
 const classes = await response.json();
 ```
+
+For a frontend on another port, use the same hostname (`127.0.0.1` for both)
+and `credentials: "include"` so the browser can send the fake cookie. The mock
+permits credentialed requests from localhost and 127.0.0.1 development origins.
+Browsers manage the Cookie header; frontend fetch code cannot set it directly.
 
 Responses are fixed examples. Creating classes or voting does not persist data,
 upload URLs do not accept bytes, and upload statuses do not advance over time.

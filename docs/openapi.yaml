@@ -5,6 +5,10 @@ info:
   description: |
     Every operation requires sign-in. The backend derives the caller's identity
     from a verified Supabase session, never from a user ID in a request body.
+    Supabase SSR reads the session from cookies, as implemented in #62. Browsers
+    send those cookies on same-origin requests automatically; cross-origin
+    requests need credentials: include and a backend that permits that origin.
+    Do not send an Authorization header or copy session tokens into JavaScript.
     Class-scoped operations require membership in the class. Conversation history
     is private to its owner, including when another class member is a professor.
 
@@ -22,11 +26,9 @@ info:
 x-review-status: pending-review
 x-review-notes:
   - >-
-    Bearer authentication is proposed because no API session handler is present
-    in this checkout. Confirm the session transport during review before freezing.
-  - >-
     The #43 upload route is still unavailable on main. Confirm its request,
-    upload URL, and completion response before freezing the contract.
+    upload URL, and completion response before freezing the contract. Its
+    completion handler must prevent duplicate ingestion jobs for the same file.
   - >-
     The chat contract follows the #44 draft in main's docs/chat-route.md.
     Its public route currently returns 503 until backend dependencies are wired.
@@ -38,7 +40,7 @@ servers:
   - url: http://127.0.0.1:4010
     description: Local mock started with pnpm mock; no real credentials are needed.
 security:
-  - bearerAuth: []
+  - sessionCookie: []
 
 paths:
   /api/me:
@@ -263,14 +265,30 @@ paths:
         The backend verifies that the uploaded object exists and queues ingestion.
         A 202 means processing was accepted, not that the document is ready.
 
+        Completion is safe to retry: enqueue ingestion at most once per fileId,
+        including simultaneous requests. Return 202 with status pending while
+        the existing job is queued or processing. If already ready or failed,
+        return 200 with that current status without restarting ingestion.
+        The backend must enforce enqueue deduplication atomically; the stateless
+        mock only demonstrates responses and cannot verify job scheduling.
+
         The frontend polls GET /api/classes/{id}/files to track this fileId.
         Keep showing processing while status is pending. Stop polling when it
         becomes ready or failed; only ready files are usable for retrieval.
         A failed file should show a readable failure state. No status callback,
         extra polling route, or automatic retry endpoint is defined here.
       responses:
+        "200":
+          description: The file is already ready or failed; no new ingestion job was queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadCompletionResult"
+              example:
+                fileId: 33333333-3333-4333-8333-333333333333
+                status: ready
         "202":
-          description: Ingestion was queued; the file is still pending.
+          description: Ingestion was queued or was already queued or processing; no duplicate job was created.
           content:
             application/json:
               schema:
@@ -499,6 +517,8 @@ paths:
         private chat message. Detection alone never calls this operation.
         The backend retains the author internally for abuse handling but returns
         no author identity. The assigned request contains content only.
+        The returned tip has mine: true and myVote: null; these fields are
+        computed by the backend, never supplied by the frontend.
       requestBody:
         required: true
         content:
@@ -539,6 +559,8 @@ paths:
         Requires class membership. Tips are shared but anonymous. Counts are
         non-negative integers ready for signalScore(confirms, disputes).
         An empty class feed returns []. No author identity is included.
+        Each tip includes mine and myVote for the caller only. Disable voting
+        when mine is true and show myVote as the caller's current selection.
       responses:
         "200":
           description: Anonymous tips and their current vote counts.
@@ -553,7 +575,30 @@ paths:
                   content: The professor said recursion may be on the next midterm.
                   confirms: 4
                   disputes: 1
+                  mine: false
+                  myVote: confirm
                   createdAt: "2026-11-22T17:00:00Z"
+                - signalId: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+                  content: The next quiz covers recursion and linked lists.
+                  confirms: 2
+                  disputes: 0
+                  mine: true
+                  myVote: null
+                  createdAt: "2026-11-22T17:05:00Z"
+                - signalId: bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb
+                  content: Sorting algorithms may be on the next midterm.
+                  confirms: 0
+                  disputes: 1
+                  mine: false
+                  myVote: dispute
+                  createdAt: "2026-11-22T17:10:00Z"
+                - signalId: cccccccc-cccc-4ccc-8ccc-cccccccccccc
+                  content: Review pointer diagrams before the next lab.
+                  confirms: 0
+                  disputes: 0
+                  mine: false
+                  myVote: null
+                  createdAt: "2026-11-22T17:15:00Z"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -655,15 +700,21 @@ paths:
 
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sb-project-ref-auth-token
       description: |
-        Supabase access token obtained through Supabase sign-in, outside this API.
-        The real backend must validate the token, not merely check its presence.
-        A mock may accept an explicitly fake token for response-shape testing.
-        Never use a service-role key as a browser access token.
+        Supabase SSR session cookies created by Supabase sign-in, outside this
+        API. #62 reads request cookies and verifies the user with auth.getUser().
+        Cookie names and values are managed by Supabase; the name shown here is
+        representative, not a hardcoded production cookie name. The frontend
+        lets the browser send the session cookies and accept refreshed cookies.
+
+        The local mock uses this exact illustrative name with a fake value:
+        Cookie: sb-project-ref-auth-token=mock-user. It only checks for a nonempty
+        cookie value; it does not verify a real Supabase session or membership.
+        An Authorization header alone never authenticates a request.
 
   parameters:
     ClassId:
@@ -892,8 +943,7 @@ components:
         fileId:
           $ref: "#/components/schemas/ResourceId"
         status:
-          type: string
-          enum: [pending]
+          $ref: "#/components/schemas/FileStatus"
     File:
       type: object
       additionalProperties: false
@@ -996,7 +1046,7 @@ components:
     Signal:
       type: object
       additionalProperties: false
-      required: [signalId, content, confirms, disputes, createdAt]
+      required: [signalId, content, confirms, disputes, mine, myVote, createdAt]
       properties:
         signalId:
           $ref: "#/components/schemas/ResourceId"
@@ -1009,6 +1059,16 @@ components:
         disputes:
           type: integer
           minimum: 0
+        mine:
+          type: boolean
+          readOnly: true
+          description: Whether the caller authored this tip. Used to disable self-voting without revealing an author ID.
+        myVote:
+          type: string
+          nullable: true
+          enum: [confirm, dispute, null]
+          readOnly: true
+          description: The caller's current vote, or null if they have not voted. Always null when mine is true.
         createdAt:
           type: string
           format: date-time
@@ -1093,4 +1153,6 @@ components:
         content: The professor said recursion may be on the next midterm.
         confirms: 0
         disputes: 0
+        mine: true
+        myVote: null
         createdAt: "2026-11-22T17:00:00Z"

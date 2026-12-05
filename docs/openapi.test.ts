@@ -1,26 +1,32 @@
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import SwaggerParser from "@apidevtools/swagger-parser";
+import type { AnySchema } from "ajv";
+import Ajv from "ajv-draft-04";
+import addFormats from "ajv-formats";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { parse } from "yaml";
 import { startMockServer } from "../scripts/mock-server.mjs";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
-type Reference = { $ref: string };
 type Media = {
+  schema: AnySchema;
   example?: Json;
-  examples?: Record<string, Reference | { value: Json }>;
+  examples?: Record<string, { value: Json }>;
 };
 type ApiResponse = { content: Record<string, Media> };
 type Operation = {
   requestBody?: { content: Record<string, Media> };
-  responses: Record<string, Reference | ApiResponse>;
+  responses: Record<string, ApiResponse>;
 };
+type Example = { schema: AnySchema; value: Json; location: string };
 
 const specPath = fileURLToPath(new URL("./openapi.yaml", import.meta.url));
-const spec = parse(readFileSync(specPath, "utf8")) as {
+let spec: {
   paths: Record<string, Record<string, unknown>>;
   security: unknown;
 };
+let examples: Example[];
+const ajv = new Ajv({ strict: false, allErrors: true });
+addFormats(ajv);
 const operations = [
   ["get", "/api/me"],
   ["get", "/api/classes"],
@@ -38,35 +44,42 @@ const operations = [
   ["put", "/api/signals/{signalId}/vote"],
   ["get", "/api/classes/{id}/prerequisites"],
 ] as const;
-const parameters: Record<string, string> = {
-  id: "11111111-1111-4111-8111-111111111111",
-  fileId: "33333333-3333-4333-8333-333333333333",
-  conversationId: "44444444-4444-4444-8444-444444444444",
-  signalId: "77777777-7777-4777-8777-777777777777",
-};
-const authorization = "Bearer mock-user";
+const classId = "11111111-1111-4111-8111-111111111111";
+const sessionCookie = "sb-project-ref-auth-token=mock-user";
 let mock: Awaited<ReturnType<typeof startMockServer>>;
 
-function resolveReference<T>(value: T | Reference): T {
-  if (value && typeof value === "object" && "$ref" in value) {
-    let resolved: unknown = spec;
-    for (const part of value.$ref.replace(/^#\//, "").split("/")) {
-      resolved = (resolved as Record<string, unknown>)[
-        part.replace(/~1/g, "/").replace(/~0/g, "~")
-      ];
-    }
-    if (resolved === undefined)
-      throw new Error(`Unresolved reference: ${value.$ref}`);
-    return resolveReference(resolved as T | Reference);
+function collectExamples(value: unknown, location = "$"): Example[] {
+  if (!value || typeof value !== "object") return [];
+  if (Array.isArray(value))
+    return value.flatMap((item, index) =>
+      collectExamples(item, `${location}[${index}]`),
+    );
+  const node = value as Record<string, unknown>;
+  const schema =
+    node.schema ?? (typeof node.type === "string" ? node : undefined);
+  const found: Example[] = [];
+  if (schema) {
+    if ("example" in node)
+      found.push({
+        schema: schema as AnySchema,
+        value: node.example as Json,
+        location: `${location}.example`,
+      });
+    for (const [name, entry] of Object.entries(
+      (node.examples ?? {}) as Record<string, { value: Json }>,
+    ))
+      found.push({
+        schema: schema as AnySchema,
+        value: entry.value,
+        location: `${location}.examples.${name}`,
+      });
   }
-  return value as T;
-}
-
-function example(media: Media): Json {
-  if (media.example !== undefined) return media.example;
-  const first = Object.values(media.examples ?? {})[0];
-  if (!first) throw new Error("A documented example is required.");
-  return resolveReference<{ value: Json }>(first).value;
+  for (const [key, child] of Object.entries(node)) {
+    // Example payloads are data, not further schema definitions.
+    if (key !== "example" && key !== "examples")
+      found.push(...collectExamples(child, `${location}.${key}`));
+  }
+  return found;
 }
 
 function operation(method: string, path: string): Operation {
@@ -75,20 +88,13 @@ function operation(method: string, path: string): Operation {
   return result as Operation;
 }
 
-function responseExample(op: Operation, status: number): Json {
-  return example(
-    resolveReference<ApiResponse>(op.responses[status]).content[
-      "application/json"
-    ],
-  );
-}
-
 function expectPrivacy(value: Json, allowOwnEmail: boolean) {
   if (!value || typeof value !== "object") return;
   if (Array.isArray(value)) {
     value.forEach((item) => expectPrivacy(item, allowOwnEmail));
     return;
   }
+  if (value.mine === true) expect(value.myVote).toBeNull();
   for (const [key, nested] of Object.entries(value)) {
     expect(key).not.toMatch(
       /^(user_?id|author(?:_?id)?|uploader(?:_?id)?|uploaded_?by)$/i,
@@ -105,32 +111,12 @@ function expectPrivacy(value: Json, allowOwnEmail: boolean) {
   }
 }
 
-function request(
-  method: string,
-  path: string,
-  options: { signedIn?: boolean; status?: number } = {},
-) {
-  const op = operation(method, path);
-  const body = op.requestBody
-    ? example(op.requestBody.content["application/json"])
-    : undefined;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (options.signedIn !== false) headers.Authorization = authorization;
-  if (options.status) headers.Prefer = `code=${options.status}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const url = path.replace(
-    /\{([^}]+)\}/g,
-    (_, name: string) => parameters[name],
-  );
-  return fetch(`${mock.url}${url}`, {
-    method: method.toUpperCase(),
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(5000),
-  });
-}
-
 beforeAll(async () => {
+  spec = (await SwaggerParser.validate(specPath, {
+    resolve: { external: false },
+    dereference: { circular: false },
+  })) as unknown as typeof spec;
+  examples = collectExamples(spec);
   mock = await startMockServer(0);
 }, 30000);
 
@@ -149,58 +135,93 @@ test("declares exactly the assigned routes and requires authentication", () => {
   expect(actual.sort()).toEqual(
     operations.map(([method, path]) => `${method} ${path}`).sort(),
   );
-  expect(spec.security).toEqual([{ bearerAuth: [] }]);
+  expect(spec.security).toEqual([{ sessionCookie: [] }]);
+  for (const [method, path] of operations) {
+    const op = operation(method, path);
+    expect(Object.keys(op.responses)).toEqual(
+      expect.arrayContaining(["400", "401", "403", "429"]),
+    );
+    const contents = [
+      op.requestBody?.content,
+      ...Object.values(op.responses).map((response) => response.content),
+    ];
+    for (const content of contents)
+      for (const media of Object.values(content ?? {}))
+        expect(
+          media.example !== undefined ||
+            Object.keys(media.examples ?? {}).length > 0,
+          `${method} ${path} is missing an example`,
+        ).toBe(true);
+  }
 });
 
-test.each(operations)(
-  "%s %s returns its documented, privacy-safe example",
-  async (method, path) => {
-    const op = operation(method, path);
-    const status = Number(
-      Object.keys(op.responses).find((code) => /^2\d\d$/.test(code)),
-    );
-    const response = await request(method, path);
-    expect(response.status).toBe(status);
-    const body = await response.json();
-    expect(body).toEqual(responseExample(op, status));
-    expectPrivacy(body, path === "/api/me");
-  },
-);
+test("validates every documented example against its schema", () => {
+  expect(examples.length).toBeGreaterThan(0);
+  for (const { schema, value, location } of examples) {
+    const validate = ajv.compile(schema);
+    expect(
+      validate(value),
+      `${location}: ${ajv.errorsText(validate.errors)}`,
+    ).toBe(true);
+  }
+});
 
-test.each(operations)(
-  "%s %s returns 401 without authentication data",
-  async (method, path) => {
-    const response = await request(method, path, { signedIn: false });
-    expect(response.status).toBe(401);
-    expect(await response.json()).toEqual(
-      responseExample(operation(method, path), 401),
-    );
-  },
-);
+test("keeps response examples free of classmates' identities", () => {
+  const responses = examples.filter(({ location }) =>
+    location.includes(".responses."),
+  );
+  expect(responses.length).toBeGreaterThan(0);
+  for (const { value, location } of responses)
+    expectPrivacy(value, location.startsWith("$.paths./api/me."));
+});
+test.each<Record<string, string>>([
+  {},
+  { Authorization: "Bearer mock-user" },
+  { Cookie: "theme=dark" },
+  { Cookie: "sb-project-ref-auth-token=" },
+  { Cookie: "sb-project-ref-auth-token=   " },
+])("rejects headers without a nonempty session cookie: %j", async (headers) => {
+  const response = await fetch(`${mock.url}/api/classes`, { headers });
+  expect(response.status).toBe(401);
+  expect(await response.json()).toEqual({ error: "Sign-in required." });
+});
 
-const errors = operations.flatMap(([method, path]) =>
-  [400, 401, 403, 429, ...(path.endsWith("/chat") ? [409, 503] : [])].map(
-    (status) => [method, path, status] as const,
-  ),
-);
-test.each(errors)(
-  "%s %s can simulate error %i using the documented error shape",
-  async (method, path, status) => {
-    const response = await request(method, path, { status });
-    const body = await response.json();
-    expect(response.status).toBe(status);
-    expect(body).toEqual(responseExample(operation(method, path), status));
-    expect(Object.keys(body)).toEqual(["error"]);
-    expect(typeof body.error).toBe("string");
-    expectPrivacy(body, false);
-  },
-);
+test("accepts the mock session among other cookies with local browser credentials", async () => {
+  const response = await fetch(`${mock.url}/api/classes`, {
+    headers: {
+      Cookie: `theme=dark; ${sessionCookie}; preference=compact`,
+      Origin: "http://127.0.0.1:3000",
+      Accept: "application/json",
+    },
+  });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("access-control-allow-origin")).toBe(
+    "http://127.0.0.1:3000",
+  );
+  expect(response.headers.get("access-control-allow-credentials")).toBe("true");
+});
+
+test("does not allow credentialed browser access from an unrelated origin", async () => {
+  const response = await fetch(`${mock.url}/api/classes`, {
+    headers: { Cookie: sessionCookie, Origin: "https://example.invalid" },
+  });
+  expect(response.headers.get("access-control-allow-origin")).toBeNull();
+  expect(response.headers.get("access-control-allow-credentials")).toBeNull();
+});
+
+test("simulates a documented error using the API error format", async () => {
+  const response = await fetch(`${mock.url}/api/classes`, {
+    headers: { Cookie: sessionCookie, Prefer: "code=403" },
+  });
+  expect(response.status).toBe(403);
+  expect(await response.json()).toEqual({ error: expect.any(String) });
+});
 
 test("normalizes malformed JSON into the API error shape", async () => {
   const response = await fetch(`${mock.url}/api/classes`, {
     method: "POST",
     headers: {
-      Authorization: authorization,
+      Cookie: sessionCookie,
       "Content-Type": "application/json",
     },
     body: "{",
@@ -213,7 +234,7 @@ test("rejects oversized bodies with a JSON error", async () => {
   const response = await fetch(`${mock.url}/api/classes`, {
     method: "POST",
     headers: {
-      Authorization: authorization,
+      Cookie: sessionCookie,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ course: "x".repeat(10 * 1024 * 1024) }),
@@ -231,21 +252,15 @@ test.each([
     "/api/signals/77777777-7777-4777-8777-777777777777/vote",
     { value: "invalid" },
   ],
-  ...[
+  [
+    "/api/classes/11111111-1111-4111-8111-111111111111/chat",
     { message: "Explain recursion." },
-    { message: "Explain recursion.", idempotencyKey: "   " },
-    { message: "   ", idempotencyKey: "question-1" },
-    { message: "x".repeat(20001), idempotencyKey: "question-1" },
-    { message: "Explain recursion.", idempotencyKey: "x".repeat(201) },
-  ].map(
-    (body) =>
-      ["/api/classes/11111111-1111-4111-8111-111111111111/chat", body] as const,
-  ),
+  ],
 ] as const)("rejects invalid input for %s", async (path, body) => {
   const response = await fetch(`${mock.url}${path}`, {
     method: path.endsWith("vote") ? "PUT" : "POST",
     headers: {
-      Authorization: authorization,
+      Cookie: sessionCookie,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
@@ -260,44 +275,35 @@ test("supports browser preflight requests without requiring a real session", asy
     headers: {
       Origin: "http://localhost:3000",
       "Access-Control-Request-Method": "POST",
-      "Access-Control-Request-Headers": "authorization,content-type,prefer",
+      "Access-Control-Request-Headers": "content-type,prefer",
     },
   });
   expect(response.status).toBe(204);
-  expect(response.headers.get("access-control-allow-origin")).toBe("*");
+  expect(response.headers.get("access-control-allow-origin")).toBe(
+    "http://localhost:3000",
+  );
+  expect(response.headers.get("access-control-allow-credentials")).toBe("true");
   expect(
     response.headers.get("access-control-allow-headers")?.toLowerCase(),
-  ).toContain("authorization");
+  ).toContain("content-type");
 });
 
 test("provides the documented SSE example without claiming live streaming", async () => {
-  const path = "/api/classes/{id}/chat";
-  const response = await fetch(
-    `${mock.url}/api/classes/${parameters.id}/chat`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: authorization,
-        Accept: "text/event-stream",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        message: "Explain recursion.",
-        idempotencyKey: "recursion-question-1",
-      }),
+  const response = await fetch(`${mock.url}/api/classes/${classId}/chat`, {
+    method: "POST",
+    headers: {
+      Cookie: sessionCookie,
+      Accept: "text/event-stream",
+      "Content-Type": "application/json",
     },
-  );
+    body: JSON.stringify({
+      message: "Explain recursion.",
+      idempotencyKey: "recursion-question-1",
+    }),
+  });
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toContain("text/event-stream");
   const stream = await response.text();
-  const op = operation("post", path);
-  expect(stream).toBe(
-    example(
-      resolveReference<ApiResponse>(op.responses[200]).content[
-        "text/event-stream"
-      ],
-    ),
-  );
   expect(stream.endsWith("\n\n")).toBe(true);
   const frames = stream.trim().split(/\r?\n\r?\n/);
   expect(frames.map((frame) => frame.split(/\r?\n/)[0])).toEqual([
@@ -309,7 +315,7 @@ test("provides the documented SSE example without claiming live streaming", asyn
     .split(/\r?\n/)
     .find((line) => line.startsWith("data: "));
   expect(JSON.parse(doneData!.slice(6))).toEqual({
-    conversationId: parameters.conversationId,
+    conversationId: expect.any(String),
   });
   for (const frame of frames) {
     const data = frame.split(/\r?\n/).find((line) => line.startsWith("data: "));

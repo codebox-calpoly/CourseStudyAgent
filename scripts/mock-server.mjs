@@ -13,6 +13,7 @@ const SPEC_PATH = fileURLToPath(
   new URL("../docs/openapi.yaml", import.meta.url),
 );
 
+// Keep parser and Prism errors in the API's { error: string } format.
 function sendError(response, status, error) {
   response.writeHead(status, { "Content-Type": "application/json" });
   response.end(JSON.stringify({ error }));
@@ -47,11 +48,16 @@ export async function startMockServer(port = DEFAULT_PORT) {
   );
 
   const server = createServer(async (request, response) => {
-    response.setHeader("Access-Control-Allow-Origin", "*");
-    response.setHeader(
-      "Access-Control-Allow-Headers",
-      "Authorization, Content-Type, Prefer",
-    );
+    const origin = request.headers.origin;
+    if (
+      origin &&
+      /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin)
+    ) {
+      response.setHeader("Access-Control-Allow-Origin", origin);
+      response.setHeader("Access-Control-Allow-Credentials", "true");
+      response.setHeader("Vary", "Origin");
+    }
+    response.setHeader("Access-Control-Allow-Headers", "Content-Type, Prefer");
     response.setHeader(
       "Access-Control-Allow-Methods",
       "GET, POST, PUT, OPTIONS",
@@ -61,8 +67,13 @@ export async function startMockServer(port = DEFAULT_PORT) {
       response.end();
       return;
     }
-    // Mock presence check only. Real Supabase token verification belongs to the backend.
-    if (!/^Bearer\s+\S+$/i.test(request.headers.authorization ?? "")) {
+    // Mock cookie presence only. Supabase SSR verifies real sessions in the backend.
+    const hasSessionCookie = (request.headers.cookie ?? "")
+      .split(";")
+      .some((cookie) =>
+        /^sb-project-ref-auth-token=[^\s;]+$/.test(cookie.trim()),
+      );
+    if (!hasSessionCookie) {
       request.resume();
       sendError(response, 401, "Sign-in required.");
       return;
@@ -101,8 +112,14 @@ export async function startMockServer(port = DEFAULT_PORT) {
         return;
       }
       const { output } = result.right;
-      if (output.statusCode >= 400 && typeof output.body?.error !== "string") {
-        sendError(response, output.statusCode, "Invalid request.");
+      if (output.statusCode >= 400) {
+        sendError(
+          response,
+          output.statusCode,
+          typeof output.body?.error === "string"
+            ? output.body.error
+            : "Invalid request.",
+        );
         return;
       }
       response.writeHead(output.statusCode, output.headers);
