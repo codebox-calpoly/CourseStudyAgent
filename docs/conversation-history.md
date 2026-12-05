@@ -1,12 +1,14 @@
 # Conversation history (#69)
 
-The query and HTTP-handler logic is implemented in `src/server/history/handlers.ts`, with database-backed tests using embedded PostgreSQL. It filters ownership before checking membership, so missing and foreign conversations return the same 404. A former member gets 403. Citations use the shared `presentCitation` function also used by live chat and retry replay.
+Both GET endpoints are implemented with the merged Supabase `requireUser` adapter and the shared `requireMember(db, userId, classId)` primitive:
 
-Production endpoint wiring is pending the real `requireUser` (#41) and `requireMember` (#65) modules. This is a draft and does not yet claim that the two public GET routes are available. Once those merge, compose the handlers with adapters mapping UnauthorizedError to ChatHttpError(401) and ForbiddenError to ChatHttpError(403), then export:
+- `GET /api/classes/{id}/conversations`: only the signed-in user's class conversations, newest first; previews use the first user message capped at 80 Unicode code points.
+- `GET /api/conversations/{conversationId}/messages`: oldest-first messages and citations; ownership is filtered before membership lookup. Missing and foreign conversations return the same 404. Former members get 403.
 
-- `handlers.conversations` as GET from `src/app/api/classes/[id]/conversations/route.ts`.
-- `handlers.messages` as GET from `src/app/api/conversations/[conversationId]/messages/route.ts`.
+Signed-out requests return 401; unexpected configuration/database failures return a generic 503. Auth and database configuration are read per request, not at module import. Routes require the real Supabase settings and migrations to serve live data.
 
-Lists are newest first and previews contain the first user message, capped at 80 Unicode code points. Messages are oldest first, with stable ID tie-breaking for equal timestamps. Responses contain no source ownership or private filenames. An empty conversation has an empty preview/message list. The error shape is `{ error: string }`.
+Citations use `presentCitation`, shared with live chat and retry replay. Classmates' filenames and uploader identities are never returned in citation metadata. Empty conversations return empty previews/lists. Equal timestamps use a stable ID tie-breaker.
 
-The chat store's citation presentation was extracted without changing persistence. Separately, the merged #47 migration now requires `class_id` on messages and citations. The #68 integration must fix those insert statements and verify the final schema before enabling chat. Its same-class citation foreign keys also mean prerequisite-class citations need an agreed storage policy; do not relax those constraints silently.
+Tests exercise real rows with embedded PostgreSQL plus the exported GET adapters with mocked sessions. Real Microsoft sign-in and a local Supabase end-to-end run remain deployment validation steps. The new shared membership primitive implements the helper requested by #65, but does not implement or close that issue's unrelated class routes.
+
+The shared citation formatter was extracted without changing persistence. Separately, #80 aligns chat-store inserts with #47's newly required class_id columns. Its same-class citation foreign keys also require an agreed policy for prerequisite-class citations before live chat can be enabled.
