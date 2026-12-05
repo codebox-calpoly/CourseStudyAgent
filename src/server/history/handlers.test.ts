@@ -165,6 +165,8 @@ describe("conversation history", () => {
       { number: 1, label: "a classmate's lecture notes", date: "2026-10-31" },
     ]);
     expect(rows[0].citations).toEqual([]);
+    expect(rows[0].messageId).toEqual(expect.any(String));
+    expect(rows[0]).not.toHaveProperty("id");
     expect(JSON.stringify(rows)).not.toContain("Alex");
     expect(JSON.stringify(rows)).not.toContain(other);
   });

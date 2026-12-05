@@ -12,3 +12,7 @@ Citations use `presentCitation`, shared with live chat and retry replay. Classma
 Tests exercise real rows with embedded PostgreSQL plus the exported GET adapters with mocked sessions. Real Microsoft sign-in and a local Supabase end-to-end run remain deployment validation steps. The new shared membership primitive implements the helper requested by #65, but does not implement or close that issue's unrelated class routes.
 
 The shared citation formatter was extracted without changing persistence. Separately, #80 aligns chat-store inserts with #47's newly required class_id columns. Its same-class citation foreign keys also require an agreed policy for prerequisite-class citations before live chat can be enabled.
+
+## Draft OpenAPI differences
+
+Issue #69 explicitly requires conversation entries `{ id, createdAt, preview }` and 404 for foreign/missing conversations. The unmerged #75 spec still has conversationId without previews and says 403 for inaccessible conversations; it needs alignment with the newer issue. Message entries use the spec’s messageId field. No source identifiers or ownership fields are exposed.
