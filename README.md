@@ -68,6 +68,21 @@ a fresh local database gets all application tables and pgvector before the
 `pnpm db:stop` when finished. The migration files are for local Supabase only;
 this repository does not link to a hosted Supabase project.
 
+The RLS isolation tests require the local database and fail if `DATABASE_URL`
+is missing or the database is unavailable. Export the local URL in your shell
+before running `pnpm test` (the test runner does not load `.env.local`):
+
+```bash
+export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+pnpm test
+```
+
+The migration creates a private `course-files` storage bucket. File objects
+are readable only when their object name matches an authorized file's
+`storage_path`. Storage paths must be unique; the migration will fail if
+existing file rows have duplicate paths. Client database writes are denied;
+trusted server operations use the service role.
+
 ### AI helpers
 
 `src/server/ai.ts` uses AI SDK v7 through AI Gateway. For live calls, set
