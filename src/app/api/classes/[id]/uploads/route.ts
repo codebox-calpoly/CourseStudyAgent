@@ -98,6 +98,14 @@ export function createUploadHandler({
     const fileId = crypto.randomUUID();
     const storagePath = `${classId}/${user.id}/${fileId}`;
 
+    let uploadUrl: string;
+
+    try {
+      uploadUrl = await createSignedUploadUrl(storagePath);
+    } catch {
+      return errorResponse("Unable to create upload URL", 500);
+    }
+
     try {
       await createPendingFile({
         id: fileId,
@@ -109,14 +117,6 @@ export function createUploadHandler({
       });
     } catch {
       return errorResponse("Unable to create upload", 500);
-    }
-
-    let uploadUrl: string;
-
-    try {
-      uploadUrl = await createSignedUploadUrl(storagePath);
-    } catch {
-      return errorResponse("Unable to create upload URL", 500);
     }
 
     return Response.json({ fileId, uploadUrl }, { status: 201 });

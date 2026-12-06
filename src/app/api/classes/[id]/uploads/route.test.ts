@@ -117,6 +117,27 @@ describe("POST /api/classes/[id]/uploads", () => {
     expect(createSignedUploadUrl).not.toHaveBeenCalled();
   });
 
+  it("does not create a file row when signed URL creation fails", async () => {
+    createSignedUploadUrl.mockRejectedValue(new Error("Storage unavailable"));
+
+    const response = await post()(
+      request(
+        JSON.stringify({
+          name: "lecture.pdf",
+          type: "application/pdf",
+          size: 1024,
+        }),
+      ),
+      context(),
+    );
+
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toEqual({
+      error: "Unable to create upload URL",
+    });
+    expect(createPendingFile).not.toHaveBeenCalled();
+  });
+
   it("creates a pending file and returns its signed upload URL", async () => {
     const response = await post()(
       request(
@@ -146,8 +167,8 @@ describe("POST /api/classes/[id]/uploads", () => {
       status: "pending",
     });
     expect(createSignedUploadUrl).toHaveBeenCalledWith(storagePath);
-    expect(createPendingFile.mock.invocationCallOrder[0]).toBeLessThan(
-      createSignedUploadUrl.mock.invocationCallOrder[0],
+    expect(createSignedUploadUrl.mock.invocationCallOrder[0]).toBeLessThan(
+      createPendingFile.mock.invocationCallOrder[0],
     );
   });
 });
