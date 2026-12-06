@@ -5,7 +5,11 @@ const { generateText, gateway } = vi.hoisted(() => ({
   gateway: vi.fn(() => "fake-model"),
 }));
 vi.mock("ai", () => ({ generateText, gateway }));
-import { buildChatSystemPrompt, generateChatAnswer } from "./model";
+import {
+  buildChatSystemPrompt,
+  estimateCost,
+  generateChatAnswer,
+} from "./model";
 
 describe("chat model adapter", () => {
   it("keeps policy in system instructions and untrusted context in a JSON payload", async () => {
@@ -44,4 +48,23 @@ describe("chat model adapter", () => {
       expect(buildChatSystemPrompt(label)).toContain("short refusal");
     },
   );
+});
+
+it("estimates configured token prices and returns null for unknown pricing", () => {
+  expect(
+    estimateCost("fake/model", 100, 20, {
+      "fake/model": { input: 0.000001, output: 0.000002 },
+    }),
+  ).toBeCloseTo(0.00014);
+  expect(estimateCost("unconfigured", 100, 20)).toBeNull();
+  expect(
+    estimateCost("fake/model", 100, 20, {
+      "fake/model": { input: null, output: 0.01 },
+    }),
+  ).toBeNull();
+  expect(
+    estimateCost("fake/model", -1, 20, {
+      "fake/model": { input: 0.01, output: 0.01 },
+    }),
+  ).toBeNull();
 });
