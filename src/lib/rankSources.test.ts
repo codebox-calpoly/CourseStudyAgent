@@ -125,7 +125,7 @@ test("defaults missing signal vote counts to zero independently", () => {
   ]);
 });
 
-test.each(["lecture_notes", "notes", "rubric", "past_exam"] as const)(
+test.each(["lecture_notes", "notes", "rubric", "past_exam", "other"] as const)(
   "gives %s full trust without applying signal votes",
   (kind) => {
     const material = source("material", {
