@@ -132,6 +132,8 @@ describe.skipIf(!databaseUrl)("searchChunks database integration", () => {
   const classAFartherChunkId = randomUUID();
   const prerequisiteChunkId = randomUUID();
   const classBChunkId = randomUUID();
+  const pendingChunkId = randomUUID();
+  const failedChunkId = randomUUID();
 
   const queryEmbedding = Array(EMBEDDING_DIMENSIONS).fill(0) as number[];
   queryEmbedding[0] = 1;
@@ -180,6 +182,8 @@ describe.skipIf(!databaseUrl)("searchChunks database integration", () => {
     const classAFileId = randomUUID();
     const prerequisiteFileId = randomUUID();
     const classBFileId = randomUUID();
+    const pendingFileId = randomUUID();
+    const failedFileId = randomUUID();
 
     await db.insert(files).values([
       {
@@ -189,6 +193,7 @@ describe.skipIf(!databaseUrl)("searchChunks database integration", () => {
         name: "class-a.txt",
         storagePath: `integration/${classAFileId}`,
         kind: "notes",
+        status: "ready",
       },
       {
         id: prerequisiteFileId,
@@ -197,6 +202,7 @@ describe.skipIf(!databaseUrl)("searchChunks database integration", () => {
         name: "prerequisite.txt",
         storagePath: `integration/${prerequisiteFileId}`,
         kind: "lecture_notes",
+        status: "ready",
       },
       {
         id: classBFileId,
@@ -205,6 +211,25 @@ describe.skipIf(!databaseUrl)("searchChunks database integration", () => {
         name: "class-b.txt",
         storagePath: `integration/${classBFileId}`,
         kind: "notes",
+        status: "ready",
+      },
+      {
+        id: pendingFileId,
+        classId: classAId,
+        uploadedBy: uploaderId,
+        name: "pending.txt",
+        storagePath: `integration/${pendingFileId}`,
+        kind: "notes",
+        status: "pending",
+      },
+      {
+        id: failedFileId,
+        classId: classAId,
+        uploadedBy: uploaderId,
+        name: "failed.txt",
+        storagePath: `integration/${failedFileId}`,
+        kind: "notes",
+        status: "failed",
       },
     ]);
 
@@ -237,6 +262,20 @@ describe.skipIf(!databaseUrl)("searchChunks database integration", () => {
         content: "Equally close material from class B",
         embedding: embedding(1, 0),
       },
+      {
+        id: pendingChunkId,
+        fileId: pendingFileId,
+        classId: classAId,
+        content: "Pending material from class A",
+        embedding: embedding(1, 0),
+      },
+      {
+        id: failedChunkId,
+        fileId: failedFileId,
+        classId: classAId,
+        content: "Failed material from class A",
+        embedding: embedding(1, 0),
+      },
     ]);
   });
 
@@ -255,6 +294,14 @@ describe.skipIf(!databaseUrl)("searchChunks database integration", () => {
       classAFartherChunkId,
     ]);
     expect(results.map(({ id }) => id)).not.toContain(classBChunkId);
+  });
+
+  it("excludes chunks from pending and failed files", async () => {
+    const results = await searchChunks(db, [classAId], queryEmbedding, 10);
+    const resultIds = results.map(({ id }) => id);
+
+    expect(resultIds).not.toContain(pendingChunkId);
+    expect(resultIds).not.toContain(failedChunkId);
   });
 
   it("respects a positive limit and returns the closest chunk first", async () => {
