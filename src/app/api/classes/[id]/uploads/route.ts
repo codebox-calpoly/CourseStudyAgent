@@ -129,7 +129,7 @@ async function unavailableIsMember(): Promise<boolean> {
   throw new Error("Membership integration is not available");
 }
 
-async function createPendingFile(file: PendingFile): Promise<void> {
+export async function createPendingFile(file: PendingFile): Promise<void> {
   await getDb().insert(files).values(file);
 }
 
