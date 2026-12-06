@@ -87,64 +87,52 @@ export function createIngestFile({
     },
     async ({ event, step }) => {
       const fileId = readFileId(event.data);
-      const file = await step.run("load-file", () => database.loadFile(fileId));
 
-      if (file === null) {
-        throw new NonRetriableError(`File ${fileId} does not exist`);
-      }
+      return step.run("process-file", async () => {
+        const file = await database.loadFile(fileId);
 
-      if (file.status === "ready") {
-        return { status: "already-ready" as const };
-      }
+        if (file === null) {
+          throw new NonRetriableError(`File ${fileId} does not exist`);
+        }
 
-      const encodedFile = await step.run("download-file", async () =>
-        Buffer.from(await downloadFile(file.storagePath)).toString("base64"),
-      );
-      const bytes = new Uint8Array(Buffer.from(encodedFile, "base64"));
-      const mimeType = await step.run("detect-file-type", () =>
-        detectFileType(bytes),
-      );
+        if (file.status === "ready") {
+          return { status: "already-ready" as const };
+        }
 
-      if (mimeType === null) {
-        throw new NonRetriableError("Unsupported file type");
-      }
+        const bytes = await downloadFile(file.storagePath);
+        const mimeType = await detectFileType(bytes);
 
-      const sections = await step.run("extract-text", () =>
-        extractText(bytes, mimeType),
-      );
-      const texts = await step.run("chunk-text", () =>
-        sections.flatMap(({ text }) =>
+        if (mimeType === null) {
+          throw new NonRetriableError("Unsupported file type");
+        }
+
+        const sections = await extractText(bytes, mimeType);
+        const texts = sections.flatMap(({ text }) =>
           chunkText(text, CHUNK_SIZE, CHUNK_OVERLAP),
-        ),
-      );
+        );
 
-      if (texts.length === 0) {
-        throw new NonRetriableError("The file contains no searchable text");
-      }
+        if (texts.length === 0) {
+          throw new NonRetriableError("The file contains no searchable text");
+        }
 
-      const embeddings = await step.run("create-embeddings", () =>
-        embedTexts(texts),
-      );
+        const embeddings = await embedTexts(texts);
 
-      if (embeddings.length !== texts.length) {
-        throw new Error("Expected one embedding per chunk");
-      }
+        if (embeddings.length !== texts.length) {
+          throw new Error("Expected one embedding per chunk");
+        }
 
-      const chunks = texts.map((content, index) => ({
-        fileId: file.id,
-        classId: file.classId,
-        content,
-        embedding: embeddings[index],
-      }));
+        const chunks = texts.map((content, index) => ({
+          fileId: file.id,
+          classId: file.classId,
+          content,
+          embedding: embeddings[index],
+        }));
 
-      await step.run("save-chunks", () =>
-        database.replaceFileChunks(file.id, chunks),
-      );
-      await step.run("mark-file-ready", () =>
-        database.setFileStatus(file.id, "ready"),
-      );
+        await database.replaceFileChunks(file.id, chunks);
+        await database.setFileStatus(file.id, "ready");
 
-      return { status: "ready" as const, chunkCount: chunks.length };
+        return { status: "ready" as const, chunkCount: chunks.length };
+      });
     },
   );
 }

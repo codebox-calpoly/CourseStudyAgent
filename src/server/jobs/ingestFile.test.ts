@@ -30,6 +30,21 @@ const step: Step = {
   run: async (_id, handler) => handler(),
 };
 
+function createRecordingStep() {
+  const ids: string[] = [];
+  const results: unknown[] = [];
+  const recordingStep: Step = {
+    run: async (id, handler) => {
+      ids.push(id);
+      const result = await handler();
+      results.push(result);
+      return result;
+    },
+  };
+
+  return { step: recordingStep, ids, results };
+}
+
 function createDatabase(file: IngestibleFile) {
   const savedChunks: ChunkToSave[] = [];
   const database: IngestFileDatabase = {
@@ -100,6 +115,30 @@ describe("ingestFile", () => {
         embedding: [0.1, 0.2, 0.3],
       },
     ]);
+  });
+
+  it("processes the maximum 25MB file without returning its contents from the step", async () => {
+    const file = pendingFile();
+    const { database } = createDatabase(file);
+    const maximumFile = new Uint8Array(25 * 1024 * 1024).fill(0x61);
+    const downloadFile = vi.fn(async () => maximumFile);
+    const { handler } = createJob(database, {
+      downloadFile,
+      embedTexts: async (texts) => texts.map(() => [0.1]),
+    });
+    const recording = createRecordingStep();
+
+    await handler({
+      event: { data: { fileId: file.id } },
+      step: recording.step,
+    });
+
+    expect(recording.ids).toEqual(["process-file"]);
+    expect(downloadFile).toHaveBeenCalledOnce();
+    expect(file.status).toBe("ready");
+    expect(
+      Buffer.byteLength(JSON.stringify(recording.results[0])),
+    ).toBeLessThan(4 * 1024 * 1024);
   });
 
   it("does not save chunks again when the file is already ready", async () => {
