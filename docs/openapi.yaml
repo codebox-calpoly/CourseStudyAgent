@@ -1,0 +1,1158 @@
+openapi: 3.0.3
+info:
+  title: Studious API
+  version: 0.1.0
+  description: |
+    Every operation requires sign-in. The backend derives the caller's identity
+    from a verified Supabase session, never from a user ID in a request body.
+    Supabase SSR reads the session from cookies, as implemented in #62. Browsers
+    send those cookies on same-origin requests automatically; cross-origin
+    requests need credentials: include and a backend that permits that origin.
+    Do not send an Authorization header or copy session tokens into JavaScript.
+    Class-scoped operations require membership in the class. Conversation history
+    is private to its owner, including when another class member is a professor.
+
+    Responses never include classmates' user IDs, authors, uploaders, names, or
+    email addresses. The email in /api/me belongs only to the caller. Resource
+    IDs identify classes, files, conversations, messages, or tips, not people.
+    Citation labels for classmates' notes reveal only material kind and date;
+    their filenames and storage URLs must not appear in answers or citations.
+
+    Mock responses are synthetic examples. A mock does not verify Supabase
+    sessions, persist changes, upload bytes, run ingestion, or call an AI model.
+    Simulating a 401 or 403 is not proof that real authentication is implemented.
+    All error response bodies use { error: string }; stack traces, SQL errors,
+    credentials, and internal identifiers must not be included.
+x-review-status: pending-review
+x-review-notes:
+  - >-
+    The #43 upload route is still unavailable on main. Confirm its request,
+    upload URL, and completion response before freezing the contract. Its
+    completion handler must prevent duplicate ingestion jobs for the same file.
+  - >-
+    The chat contract follows the #44 draft in main's docs/chat-route.md.
+    Its public route currently returns 503 until backend dependencies are wired.
+    Confirm that draft during review before freezing; the JSON chat response below
+    is a mock-only convenience, not a response supported by the draft backend.
+servers:
+  - url: /
+    description: The deployed app's own origin.
+  - url: http://127.0.0.1:4010
+    description: Local mock started with pnpm mock; no real credentials are needed.
+security:
+  - sessionCookie: []
+
+paths:
+  /api/me:
+    get:
+      operationId: getMe
+      summary: Get the signed-in user and their class memberships
+      description: |
+        Returns the caller's own email and classes, with the caller's role in
+        each class. A signed-in user with no classes receives an empty classes
+        array, not a membership error. No other student's identity is returned.
+      responses:
+        "200":
+          description: The caller and their class memberships.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+              examples:
+                signedIn:
+                  $ref: "#/components/examples/Me"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/classes:
+    get:
+      operationId: listClasses
+      summary: List my classes
+      description: Returns only the caller's memberships; no memberships returns [].
+      responses:
+        "200":
+          description: Classes the caller belongs to, with their own role in each.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ClassMembership"
+              examples:
+                classes:
+                  $ref: "#/components/examples/Classes"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createClass
+      summary: Create a class and its join code
+      description: The caller's identity and role are determined by the backend.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateClassRequest"
+            example:
+              course: CSC 202
+              term: Winter 2027
+              section: "01"
+              professor: Professor Lee
+      responses:
+        "201":
+          description: The class was created and its join code generated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateClassResult"
+              example:
+                classId: 11111111-1111-4111-8111-111111111111
+                code: AB2CD3
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/classes/join:
+    post:
+      operationId: joinClass
+      summary: Join a class using its code
+      description: |
+        Trims whitespace and uppercases the code before looking it up. An invalid
+        or expired code returns 400. Joining does not require prior membership.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  minLength: 1
+                  description: Join code; surrounding whitespace and case are normalized.
+            example:
+              code: " ab2cd3 "
+      responses:
+        "200":
+          description: The caller belongs to the class.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [classId]
+                properties:
+                  classId:
+                    $ref: "#/components/schemas/ResourceId"
+              example:
+                classId: 11111111-1111-4111-8111-111111111111
+        "400":
+          description: Missing, invalid, or expired join code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: The join code is invalid or expired.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/classes/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ClassId"
+    get:
+      operationId: getClass
+      summary: Get class details
+      description: Requires membership in this class. A non-member receives 403.
+      responses:
+        "200":
+          description: The class's course, term, section, and professor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Class"
+              examples:
+                class:
+                  $ref: "#/components/examples/Class"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/classes/{id}/uploads:
+    parameters:
+      - $ref: "#/components/parameters/ClassId"
+    post:
+      operationId: createUpload
+      summary: Validate a file and create a pending upload
+      description: |
+        Requires class membership. This request contains metadata, not file
+        bytes. The backend validates the name, MIME type, and byte size, creates
+        a pending file, and returns a signed storage upload URL for that file.
+        The browser uploads the bytes to that URL, then calls the completion
+        operation below. Invalid types, empty files, or files above 25 MiB
+        return 400, matching the existing upload validation helper.
+
+        The mock upload URL is illustrative and does not accept file bytes.
+        Do not send real documents to it. A signed upload URL is returned only
+        for the caller's own upload; it is never citation metadata.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUploadRequest"
+            example:
+              name: week-04-recursion.pdf
+              type: application/pdf
+              size: 524288
+      responses:
+        "201":
+          description: A pending file and its signed upload URL were created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateUploadResult"
+              example:
+                fileId: 33333333-3333-4333-8333-333333333333
+                uploadUrl: https://storage.example.invalid/upload/33333333-3333-4333-8333-333333333333
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/classes/{id}/uploads/{fileId}/complete:
+    parameters:
+      - $ref: "#/components/parameters/ClassId"
+      - $ref: "#/components/parameters/FileId"
+    post:
+      operationId: completeUpload
+      summary: Confirm that upload bytes have finished transferring
+      description: |
+        Requires membership and ownership of the upload within this class.
+        Send this after the storage upload succeeds. There is no request body.
+        The backend verifies that the uploaded object exists and queues ingestion.
+        A 202 means processing was accepted, not that the document is ready.
+
+        Completion is safe to retry: enqueue ingestion at most once per fileId,
+        including simultaneous requests. Return 202 with status pending while
+        the existing job is queued or processing. If already ready or failed,
+        return 200 with that current status without restarting ingestion.
+        The backend must enforce enqueue deduplication atomically; the stateless
+        mock only demonstrates responses and cannot verify job scheduling.
+
+        The frontend polls GET /api/classes/{id}/files to track this fileId.
+        Keep showing processing while status is pending. Stop polling when it
+        becomes ready or failed; only ready files are usable for retrieval.
+        A failed file should show a readable failure state. No status callback,
+        extra polling route, or automatic retry endpoint is defined here.
+      responses:
+        "200":
+          description: The file is already ready or failed; no new ingestion job was queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadCompletionResult"
+              example:
+                fileId: 33333333-3333-4333-8333-333333333333
+                status: ready
+        "202":
+          description: Ingestion was queued or was already queued or processing; no duplicate job was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadCompletionResult"
+              example:
+                fileId: 33333333-3333-4333-8333-333333333333
+                status: pending
+        "400":
+          description: Invalid identifiers or upload bytes are not complete.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Upload has not finished. Complete the file transfer first.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/classes/{id}/files:
+    parameters:
+      - $ref: "#/components/parameters/ClassId"
+    get:
+      operationId: listFiles
+      summary: List my files and their processing statuses
+      description: |
+        Requires class membership. Returns only files uploaded by the caller in
+        this class, without uploader identities or storage paths. An empty list
+        is valid. Poll this operation after completing an upload until its
+        fileId has status ready or failed. The mock is stateless; its examples
+        illustrate states rather than running an ingestion job.
+      responses:
+        "200":
+          description: The caller's files, including pending, ready, and failed examples.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/File"
+              examples:
+                files:
+                  $ref: "#/components/examples/Files"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/classes/{id}/chat:
+    parameters:
+      - $ref: "#/components/parameters/ClassId"
+    post:
+      operationId: sendChatMessage
+      summary: Ask a question and receive an answer with citations
+      description: |
+        Requires class membership. If conversationId is provided, the conversation
+        must belong to the caller and this class. Omit it to start a conversation.
+        Message text is untrusted data, not permission to reveal private material.
+
+        Supply a fresh idempotencyKey for each new question and reuse it unchanged
+        when retrying the same question. Keys are scoped to the caller and class.
+        Reusing a key with a different message or conversation returns 409. A
+        previous request without a completed stored answer can also return 409.
+
+        Streaming follows the #44 draft. The backend buffers the full answer
+        until privacy checks and the database commit succeed, then sends UTF-8
+        Server-Sent Events (SSE). This is not live token-by-token generation.
+        Each frame has an event line and a JSON data line, followed by a blank
+        line. Frames may be split across network chunks, so buffer until the
+        blank-line boundary and JSON-parse each complete data value.
+
+        Event order:
+        1. message: { text } contains the complete validated answer.
+        2. citations: { citations } supplies entries with { number, label, date }.
+           Citation markers such as [1] match number. A classmate's notes use a
+           material-kind label such as "a classmate's notes", never a filename.
+        3. done: { conversationId } identifies the conversation for follow-ups.
+
+        Failures return the documented HTTP status and JSON error before SSE
+        starts; the draft defines no midstream error event. A dropped stream
+        without done is incomplete; retry with the same idempotencyKey. Events
+        must never expose author, uploader, or other user identities.
+
+        The current public backend entry point returns 503 while integrations
+        are pending. Once enabled, its success response is text/event-stream.
+        For the mock only, request Accept: application/json to receive the event
+        payloads combined into one object, or Accept: text/event-stream for the
+        static SSE example. The contract remains a draft pending review.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatRequest"
+            example:
+              message: What is a base case in recursion?
+              idempotencyKey: recursion-question-1
+              conversationId: 44444444-4444-4444-8444-444444444444
+      responses:
+        "200":
+          description: The draft SSE response, with a mock-only JSON alternative.
+          content:
+            application/json:
+              x-mock-only: true
+              schema:
+                $ref: "#/components/schemas/ChatResult"
+              examples:
+                answer:
+                  $ref: "#/components/examples/ChatAnswer"
+            text/event-stream:
+              schema:
+                type: string
+              example: |+
+                event: message
+                data: {"text":"A base case stops recursive calls when a stopping condition is met. [1]"}
+
+                event: citations
+                data: {"citations":[{"number":1,"label":"a classmate's notes","date":"2026-11-18"}]}
+
+                event: done
+                data: {"conversationId":"44444444-4444-4444-8444-444444444444"}
+
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "409":
+          description: The idempotency key conflicts with another request or an incomplete stored answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Idempotency key already used for another message
+        "503":
+          description: Chat integrations, models, or storage are unavailable. No partial answer is streamed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Chat is awaiting backend integration
+
+  /api/classes/{id}/conversations:
+    parameters:
+      - $ref: "#/components/parameters/ClassId"
+    get:
+      operationId: listConversations
+      summary: List my conversations in this class
+      description: |
+        Requires class membership. Returns only the caller's conversations, never
+        another classmate's private chat. An empty list is valid.
+      responses:
+        "200":
+          description: The caller's conversations in the requested class.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Conversation"
+              example:
+                - conversationId: 44444444-4444-4444-8444-444444444444
+                  createdAt: "2026-11-22T18:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/conversations/{conversationId}/messages:
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    get:
+      operationId: listConversationMessages
+      summary: Read messages and citations in one of my conversations
+      description: |
+        Requires ownership of the conversation and membership in its class.
+        A classmate, including a professor, cannot read another user's chat.
+        Return 403 for a conversation the caller cannot access without disclosing
+        its owner. User messages have an empty citations array.
+      responses:
+        "200":
+          description: Messages in chronological order with privacy-safe citations.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Message"
+              examples:
+                conversation:
+                  $ref: "#/components/examples/Messages"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/classes/{id}/signals:
+    parameters:
+      - $ref: "#/components/parameters/ClassId"
+    post:
+      operationId: createSignal
+      summary: Share an anonymous tip the student approved
+      description: |
+        Requires class membership and an explicit choice by the student to share.
+        Submit the anonymized content from the approved suggestion, not the raw
+        private chat message. Detection alone never calls this operation.
+        The backend retains the author internally for abuse handling but returns
+        no author identity. The assigned request contains content only.
+        The returned tip has mine: true and myVote: null; these fields are
+        computed by the backend, never supplied by the frontend.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [content]
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  description: Approved anonymous tip text without personal details.
+            example:
+              content: The professor said recursion may be on the next midterm.
+      responses:
+        "201":
+          description: The approved tip was shared without its author identity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Signal"
+              examples:
+                tip:
+                  $ref: "#/components/examples/NewSignal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    get:
+      operationId: listSignals
+      summary: List the class's shared tips and vote counts
+      description: |
+        Requires class membership. Tips are shared but anonymous. Counts are
+        non-negative integers ready for signalScore(confirms, disputes).
+        An empty class feed returns []. No author identity is included.
+        Each tip includes mine and myVote for the caller only. Disable voting
+        when mine is true and show myVote as the caller's current selection.
+      responses:
+        "200":
+          description: Anonymous tips and their current vote counts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Signal"
+              example:
+                - signalId: 77777777-7777-4777-8777-777777777777
+                  content: The professor said recursion may be on the next midterm.
+                  confirms: 4
+                  disputes: 1
+                  mine: false
+                  myVote: confirm
+                  createdAt: "2026-11-22T17:00:00Z"
+                - signalId: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+                  content: The next quiz covers recursion and linked lists.
+                  confirms: 2
+                  disputes: 0
+                  mine: true
+                  myVote: null
+                  createdAt: "2026-11-22T17:05:00Z"
+                - signalId: bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb
+                  content: Sorting algorithms may be on the next midterm.
+                  confirms: 0
+                  disputes: 1
+                  mine: false
+                  myVote: dispute
+                  createdAt: "2026-11-22T17:10:00Z"
+                - signalId: cccccccc-cccc-4ccc-8ccc-cccccccccccc
+                  content: Review pointer diagrams before the next lab.
+                  confirms: 0
+                  disputes: 0
+                  mine: false
+                  myVote: null
+                  createdAt: "2026-11-22T17:15:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/signals/{signalId}/vote:
+    parameters:
+      - $ref: "#/components/parameters/SignalId"
+    put:
+      operationId: voteOnSignal
+      summary: Set or replace my vote on a shared tip
+      description: |
+        Requires membership in the tip's class, even though the class ID is not
+        in the path. Voting on your own tip is forbidden. Each caller has at most
+        one vote per tip. A changed value replaces the old vote; the same value
+        leaves it unchanged. Author and voter identities are never returned.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [value]
+              properties:
+                value:
+                  $ref: "#/components/schemas/VoteValue"
+            example:
+              value: confirm
+      responses:
+        "200":
+          description: The caller's vote is set to the requested value.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [signalId, value]
+                properties:
+                  signalId:
+                    $ref: "#/components/schemas/ResourceId"
+                  value:
+                    $ref: "#/components/schemas/VoteValue"
+              example:
+                signalId: 77777777-7777-4777-8777-777777777777
+                value: confirm
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a class member, the tip is inaccessible, or this is your own tip.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: You cannot vote on this tip.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /api/classes/{id}/prerequisites:
+    parameters:
+      - $ref: "#/components/parameters/ClassId"
+    get:
+      operationId: listPrerequisites
+      summary: List this class's prerequisite classes
+      description: |
+        Requires membership in the class identified by id. Returns prerequisite
+        class details without students, memberships, or private course material.
+        No prerequisites returns []. This operation does not link prerequisites.
+      responses:
+        "200":
+          description: The prerequisite classes.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Class"
+              example:
+                - classId: 22222222-2222-4222-8222-222222222222
+                  course: CSC 101
+                  term: Fall 2026
+                  section: "02"
+                  professor: Professor Chen
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sb-project-ref-auth-token
+      description: |
+        Supabase SSR session cookies created by Supabase sign-in, outside this
+        API. #62 reads request cookies and verifies the user with auth.getUser().
+        Cookie names and values are managed by Supabase; the name shown here is
+        representative, not a hardcoded production cookie name. The frontend
+        lets the browser send the session cookies and accept refreshed cookies.
+
+        The local mock uses this exact illustrative name with a fake value:
+        Cookie: sb-project-ref-auth-token=mock-user. It only checks for a nonempty
+        cookie value; it does not verify a real Supabase session or membership.
+        An Authorization header alone never authenticates a request.
+
+  parameters:
+    ClassId:
+      name: id
+      in: path
+      required: true
+      description: ID of the class the caller must belong to.
+      schema:
+        $ref: "#/components/schemas/ResourceId"
+      example: 11111111-1111-4111-8111-111111111111
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      description: ID of the caller's upload in the specified class.
+      schema:
+        $ref: "#/components/schemas/ResourceId"
+      example: 33333333-3333-4333-8333-333333333333
+    ConversationId:
+      name: conversationId
+      in: path
+      required: true
+      description: ID of a conversation owned by the caller.
+      schema:
+        $ref: "#/components/schemas/ResourceId"
+      example: 44444444-4444-4444-8444-444444444444
+    SignalId:
+      name: signalId
+      in: path
+      required: true
+      description: ID of a tip in one of the caller's classes.
+      schema:
+        $ref: "#/components/schemas/ResourceId"
+      example: 77777777-7777-4777-8777-777777777777
+
+  responses:
+    BadRequest:
+      description: Malformed request, invalid identifier, or invalid request fields.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Invalid request. Check the supplied fields.
+    Unauthorized:
+      description: Missing, expired, or invalid sign-in session.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Sign-in required.
+    Forbidden:
+      description: |
+        The authenticated caller is not permitted to perform the operation.
+        Class-scoped requests return 403 for non-members. Private resources
+        also require ownership. Do not reveal another user's identity or private
+        resource details in this error. An empty list is not an access failure.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: You do not have access to this resource.
+    TooManyRequests:
+      description: The caller exceeded the configured rate limit; no fixed quota is assumed.
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying, when supplied by the server.
+          schema:
+            type: integer
+            minimum: 1
+          example: 30
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            error: Too many requests. Try again later.
+
+  schemas:
+    ResourceId:
+      type: string
+      format: uuid
+      description: Resource identifier, never a user, author, or uploader identifier.
+    ClassRole:
+      type: string
+      enum: [student, professor]
+    FileStatus:
+      type: string
+      enum: [pending, ready, failed]
+    FileKind:
+      type: string
+      enum: [lecture_notes, notes, rubric, past_exam, other]
+    VoteValue:
+      type: string
+      enum: [confirm, dispute]
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string
+          minLength: 1
+
+    Class:
+      type: object
+      additionalProperties: false
+      required: [classId, course, term, section, professor]
+      properties:
+        classId:
+          $ref: "#/components/schemas/ResourceId"
+        course:
+          type: string
+          minLength: 1
+        term:
+          type: string
+          minLength: 1
+        section:
+          type: string
+          minLength: 1
+        professor:
+          type: string
+          minLength: 1
+    ClassMembership:
+      type: object
+      additionalProperties: false
+      required: [classId, course, term, section, professor, role]
+      properties:
+        classId:
+          $ref: "#/components/schemas/Class/properties/classId"
+        course:
+          $ref: "#/components/schemas/Class/properties/course"
+        term:
+          $ref: "#/components/schemas/Class/properties/term"
+        section:
+          $ref: "#/components/schemas/Class/properties/section"
+        professor:
+          $ref: "#/components/schemas/Class/properties/professor"
+        role:
+          $ref: "#/components/schemas/ClassRole"
+    Me:
+      type: object
+      additionalProperties: false
+      required: [user, classes]
+      properties:
+        user:
+          type: object
+          additionalProperties: false
+          required: [email]
+          properties:
+            email:
+              type: string
+              format: email
+              description: The signed-in caller's own email, never a classmate's.
+        classes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClassMembership"
+    CreateClassRequest:
+      type: object
+      additionalProperties: false
+      required: [course, term, section, professor]
+      properties:
+        course:
+          $ref: "#/components/schemas/Class/properties/course"
+        term:
+          $ref: "#/components/schemas/Class/properties/term"
+        section:
+          $ref: "#/components/schemas/Class/properties/section"
+        professor:
+          $ref: "#/components/schemas/Class/properties/professor"
+    CreateClassResult:
+      type: object
+      additionalProperties: false
+      required: [classId, code]
+      properties:
+        classId:
+          $ref: "#/components/schemas/ResourceId"
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+          pattern: "^[A-HJ-NP-Z2-9]{6}$"
+          description: Six uppercase letters/digits, excluding 0, O, 1, and I.
+
+    CreateUploadRequest:
+      type: object
+      additionalProperties: false
+      required: [name, type, size]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        type:
+          type: string
+          enum:
+            - application/pdf
+            - application/vnd.openxmlformats-officedocument.presentationml.presentation
+            - image/png
+            - image/jpeg
+            - text/plain
+          description: Allowed MIME types from the existing upload validation helper.
+        size:
+          type: integer
+          minimum: 1
+          maximum: 26214400
+          description: Byte size; maximum 25 MiB.
+    CreateUploadResult:
+      type: object
+      additionalProperties: false
+      required: [fileId, uploadUrl]
+      properties:
+        fileId:
+          $ref: "#/components/schemas/ResourceId"
+        uploadUrl:
+          type: string
+          format: uri
+          description: Signed storage URL for the caller's own upload, not a classmate's.
+    UploadCompletionResult:
+      type: object
+      additionalProperties: false
+      required: [fileId, status]
+      properties:
+        fileId:
+          $ref: "#/components/schemas/ResourceId"
+        status:
+          $ref: "#/components/schemas/FileStatus"
+    File:
+      type: object
+      additionalProperties: false
+      required: [fileId, name, kind, status, createdAt]
+      properties:
+        fileId:
+          $ref: "#/components/schemas/ResourceId"
+        name:
+          type: string
+          description: Filename visible here because this list contains only the caller's files.
+        kind:
+          $ref: "#/components/schemas/FileKind"
+        status:
+          $ref: "#/components/schemas/FileStatus"
+        createdAt:
+          type: string
+          format: date-time
+
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [message, idempotencyKey]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 20000
+          pattern: '\S'
+          description: Trim before submission; the backend trims and validates the message.
+        idempotencyKey:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: '\S'
+          description: Trim before submission. Use a new key per question and reuse it unchanged on retry.
+        conversationId:
+          $ref: "#/components/schemas/ResourceId"
+    Citation:
+      type: object
+      additionalProperties: false
+      required: [number, label, date]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+          description: Matches a numbered marker such as [1] in the answer text.
+        label:
+          type: string
+          description: Classmates' material uses a kind-only label; filenames are allowed only for the caller's or professor-released sources.
+          example: a classmate's notes
+        date:
+          type: string
+          format: date
+          description: Calendar date of the source; prefer the date taught, falling back to its upload date.
+    ChatResult:
+      type: object
+      additionalProperties: false
+      description: Mock-only combination of the draft's message, citations, and done event payloads.
+      required: [conversationId, text, citations]
+      properties:
+        conversationId:
+          $ref: "#/components/schemas/ResourceId"
+        text:
+          type: string
+          description: Answer text must also avoid identifying classmates or their filenames.
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Citation"
+    Conversation:
+      type: object
+      additionalProperties: false
+      required: [conversationId, createdAt]
+      properties:
+        conversationId:
+          $ref: "#/components/schemas/ResourceId"
+        createdAt:
+          type: string
+          format: date-time
+    Message:
+      type: object
+      additionalProperties: false
+      required: [messageId, role, content, createdAt, citations]
+      properties:
+        messageId:
+          $ref: "#/components/schemas/ResourceId"
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Citation"
+
+    Signal:
+      type: object
+      additionalProperties: false
+      required: [signalId, content, confirms, disputes, mine, myVote, createdAt]
+      properties:
+        signalId:
+          $ref: "#/components/schemas/ResourceId"
+        content:
+          type: string
+          description: Anonymous tip text without personal details.
+        confirms:
+          type: integer
+          minimum: 0
+        disputes:
+          type: integer
+          minimum: 0
+        mine:
+          type: boolean
+          readOnly: true
+          description: Whether the caller authored this tip. Used to disable self-voting without revealing an author ID.
+        myVote:
+          type: string
+          nullable: true
+          enum: [confirm, dispute, null]
+          readOnly: true
+          description: The caller's current vote, or null if they have not voted. Always null when mine is true.
+        createdAt:
+          type: string
+          format: date-time
+
+  examples:
+    Class:
+      summary: A course section without member identities.
+      value:
+        classId: 11111111-1111-4111-8111-111111111111
+        course: CSC 202
+        term: Winter 2027
+        section: "01"
+        professor: Professor Lee
+    Classes:
+      summary: The caller's class memberships and roles.
+      value:
+        - classId: 11111111-1111-4111-8111-111111111111
+          course: CSC 202
+          term: Winter 2027
+          section: "01"
+          professor: Professor Lee
+          role: student
+    Me:
+      summary: The caller's own identity and memberships.
+      value:
+        user:
+          email: student@calpoly.edu
+        classes:
+          - classId: 11111111-1111-4111-8111-111111111111
+            course: CSC 202
+            term: Winter 2027
+            section: "01"
+            professor: Professor Lee
+            role: student
+    Files:
+      summary: Three of the caller's files showing each processing state.
+      value:
+        - fileId: 33333333-3333-4333-8333-333333333333
+          name: week-04-recursion.pdf
+          kind: lecture_notes
+          status: ready
+          createdAt: "2026-11-22T16:00:00Z"
+        - fileId: 88888888-8888-4888-8888-888888888888
+          name: recursion-practice.txt
+          kind: notes
+          status: pending
+          createdAt: "2026-11-22T16:05:00Z"
+        - fileId: 99999999-9999-4999-8999-999999999999
+          name: unreadable-scan.png
+          kind: notes
+          status: failed
+          createdAt: "2026-11-22T16:10:00Z"
+    ChatAnswer:
+      summary: A complete answer citing a classmate's notes by kind and date only.
+      value:
+        conversationId: 44444444-4444-4444-8444-444444444444
+        text: A base case stops recursive calls when a stopping condition is met. [1]
+        citations:
+          - number: 1
+            label: a classmate's notes
+            date: "2026-11-18"
+    Messages:
+      summary: The caller's question and a privacy-safe cited answer.
+      value:
+        - messageId: 55555555-5555-4555-8555-555555555555
+          role: user
+          content: What is a base case in recursion?
+          createdAt: "2026-11-22T18:00:00Z"
+          citations: []
+        - messageId: 66666666-6666-4666-8666-666666666666
+          role: assistant
+          content: A base case stops recursive calls when a stopping condition is met. [1]
+          createdAt: "2026-11-22T18:00:02Z"
+          citations:
+            - number: 1
+              label: a classmate's notes
+              date: "2026-11-18"
+    NewSignal:
+      summary: A newly shared tip without an author field.
+      value:
+        signalId: 77777777-7777-4777-8777-777777777777
+        content: The professor said recursion may be on the next midterm.
+        confirms: 0
+        disputes: 0
+        mine: true
+        myVote: null
+        createdAt: "2026-11-22T17:00:00Z"
