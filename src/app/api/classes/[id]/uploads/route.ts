@@ -4,6 +4,7 @@ import { validateUpload } from "@/lib/validateUpload";
 import { requireUser, UnauthorizedError } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { files } from "@/server/db/schema";
+import { ForbiddenError, requireMember } from "@/server/membership";
 
 const uploadRequestSchema = z.object({
   name: z.string().trim().min(1),
@@ -123,8 +124,14 @@ export function createUploadHandler({
   };
 }
 
-async function unavailableIsMember(): Promise<boolean> {
-  throw new Error("Membership integration is not available");
+async function isMember(userId: string, classId: string): Promise<boolean> {
+  try {
+    await requireMember(getDb(), userId, classId);
+    return true;
+  } catch (error) {
+    if (error instanceof ForbiddenError) return false;
+    throw error;
+  }
 }
 
 export async function createPendingFile(file: PendingFile): Promise<void> {
@@ -135,10 +142,11 @@ async function unavailableCreateSignedUploadUrl(): Promise<string> {
   throw new Error("Supabase Storage is not configured");
 }
 
-// Replace these fail-closed placeholders with real services during integration.
+// TO DO: Replace the remaining Storage placeholder during integration.
+/** Validates an upload request and returns a signed URL for direct file upload. */
 export const POST = createUploadHandler({
   requireUser,
-  isMember: unavailableIsMember,
+  isMember,
   createPendingFile,
   createSignedUploadUrl: unavailableCreateSignedUploadUrl,
 });
