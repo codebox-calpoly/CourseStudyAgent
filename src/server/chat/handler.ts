@@ -1,4 +1,5 @@
 import "server-only";
+import { presentCitation } from "./citations";
 import { z } from "zod";
 import { parseCitations } from "@/lib/citations";
 import { AI_REQUEST_TIMEOUT_MS } from "@/lib/aiConfig";
@@ -217,12 +218,8 @@ export function createChatHandler(deps: ChatDependencies) {
               .map((number) => {
                 const source = sources[number - 1];
                 return {
-                  number,
+                  ...presentCitation({ ...source, number }, user.id),
                   chunkId: source.id,
-                  label: privateSource(source, user.id)
-                    ? `a classmate's ${source.kind.replaceAll("_", " ")}`
-                    : source.fileName,
-                  date: source.date.toISOString().slice(0, 10),
                 };
               }),
           };
