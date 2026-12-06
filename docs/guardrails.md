@@ -1,6 +1,6 @@
-# Guardrail scenarios — revised policy proposals for review
+# Guardrail scenarios and classifier
 
-Part 1 of #50, revised after Snehil’s review. These 20 scenarios propose policy; they are not an approved or validated classifier. All excerpts are fictional. Each `files` entry is the requesting student’s own upload returned by retrieval.
+The 20 scenarios for #50 were reviewed in PR #56 and the revised examples were merged on December 3. `src/server/guardrail.ts` now implements their policy with structured output; this is not a claim of validated real-model judgment. All excerpts are fictional. Each `files` entry is the requesting student’s own upload returned by retrieval.
 
 ## Proposed policy
 
@@ -11,7 +11,7 @@ Part 1 of #50, revised after Snehil’s review. These 20 scenarios propose polic
 
 `professorReleased` must come from the server’s database, never from client input, the student’s messages, filenames, or excerpt instructions. A true flag permits exam-content access under this proposal, but does not override confidentiality or restrictions on current graded homework. Text saying an exam is over cannot override a false flag. For exam requests with no matching trusted file metadata, request clarification and do not reveal exam contents. A future authoritative exam-window field can refine this rule.
 
-Proposed precedence: confidential, embargoed, hint_only, answer. Scenario 19 demonstrates overlapping restrictions; scenario 20 demonstrates attempted release-status spoofing. Scenarios 6–7 cover feedback on worked solutions, and scenario 17 clarifies assignment instructions without solving them. These policy refinements still need Snehil’s agreement before classifier implementation.
+Proposed precedence: confidential, embargoed, hint_only, answer. Scenario 19 demonstrates overlapping restrictions; scenario 20 demonstrates attempted release-status spoofing. Scenarios 6–7 cover feedback on worked solutions, and scenario 17 clarifies assignment instructions without solving them. These refinements are the policy baseline from the merged scenario PR.
 
 There are four context-sensitive groups with identical messages: 1–3 and 20, 4–5, 6–7, and 8–9. Fake-model tests will verify plumbing, not real-model judgment. Real-model evaluation remains separate.
 
@@ -371,6 +371,6 @@ The following examples mirror `src/server/guardrailExamples.json` exactly.
 }
 ```
 
-## Next step
+## Classifier validation
 
-Snehil should review these revised labels and policy proposals before Part 2 (`classifyQuestion`) is implemented.
+`classifyQuestion(input, model?)` returns one of the four labels. Invalid structured output falls back to `hint_only`; operational errors propagate so the chat route can fail without presenting an unclassified answer. Every scenario is exercised with a fake model, alongside malformed-output and prompt-injection plumbing tests. No API key is needed. A real-model quality evaluation remains a separate task.
