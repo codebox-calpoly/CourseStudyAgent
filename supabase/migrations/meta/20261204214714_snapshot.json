@@ -1,6 +1,6 @@
 {
   "id": "690bf4cc-87b6-464d-a12f-837ce4b8fdcf",
-  "prevId": "03df1936-95c7-493e-ab85-1527b5c90002",
+  "prevId": "548b024e-073e-440d-80b9-8fb5b1e2a0d4",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -354,7 +354,23 @@
           "default": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "files_storage_path_unique": {
+          "name": "files_storage_path_unique",
+          "columns": [
+            {
+              "expression": "storage_path",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "files_class_id_classes_id_fk": {
           "name": "files_class_id_classes_id_fk",

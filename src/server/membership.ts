@@ -10,6 +10,7 @@ export class ForbiddenError extends Error {
   }
 }
 
+/** Shared membership primitive required by #65, #68 and history routes. */
 export async function requireMember(
   db: Pick<PgDatabase<PgQueryResultHKT>, "select">,
   userId: string,
@@ -22,8 +23,6 @@ export async function requireMember(
       and(eq(memberships.userId, userId), eq(memberships.classId, classId)),
     )
     .limit(1);
-
   if (!membership) throw new ForbiddenError();
-
   return membership.role;
 }

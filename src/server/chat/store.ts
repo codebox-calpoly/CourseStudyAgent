@@ -1,8 +1,9 @@
 import "server-only";
+import { presentCitation } from "./citations";
 import { sql, type SQL } from "drizzle-orm";
 import { getDb } from "../db";
 import { ChatHttpError } from "./handler";
-import type { ChatDependencies, Citation, GuardrailInput } from "./types";
+import type { ChatDependencies, GuardrailInput } from "./types";
 
 export type ChatTransaction = {
   execute: <T extends Record<string, unknown> = Record<string, unknown>>(
@@ -92,15 +93,19 @@ export function createMessageStore(
         return {
           conversationId,
           text: answers[0].content,
-          citations: citations.map((citation): Citation => ({
-            number: citation.citation_number,
-            label:
-              citation.uploaded_by === input.userId ||
-              citation.professor_released
-                ? citation.name
-                : `a classmate's ${citation.kind.replaceAll("_", " ")}`,
-            date: citation.date,
-          })),
+          citations: citations.map((citation) =>
+            presentCitation(
+              {
+                number: citation.citation_number,
+                fileName: citation.name,
+                uploadedBy: citation.uploaded_by,
+                professorReleased: citation.professor_released,
+                kind: citation.kind,
+                date: citation.date,
+              },
+              input.userId,
+            ),
+          ),
         };
       }
       if (!conversationId) {
@@ -116,18 +121,18 @@ export function createMessageStore(
         sql`select role, content from messages where conversation_id = ${conversationId} order by created_at desc, id desc limit 10`,
       );
       await tx.execute(
-        sql`insert into messages (conversation_id, role, content, idempotency_key, created_at) values (${conversationId}, 'user', ${input.message}, ${userKey}, clock_timestamp())`,
+        sql`insert into messages (conversation_id, role, content, idempotency_key, created_at, class_id) values (${conversationId}, 'user', ${input.message}, ${userKey}, clock_timestamp(), ${input.classId})`,
       );
       const history: GuardrailInput["recentMessages"] = [...recent]
         .reverse()
         .map(({ role, content }) => ({ role, content }));
       const answer = await respond(history);
       const saved = await tx.execute<{ id: string }>(
-        sql`insert into messages (conversation_id, role, content, idempotency_key, created_at) values (${conversationId}, 'assistant', ${answer.text}, ${answerKey}, clock_timestamp()) returning id`,
+        sql`insert into messages (conversation_id, role, content, idempotency_key, created_at, class_id) values (${conversationId}, 'assistant', ${answer.text}, ${answerKey}, clock_timestamp(), ${input.classId}) returning id`,
       );
       for (const citation of answer.citations) {
         await tx.execute(
-          sql`insert into message_citations (message_id, chunk_id, citation_number) values (${saved[0].id}, ${citation.chunkId}, ${citation.number})`,
+          sql`insert into message_citations (message_id, chunk_id, citation_number, class_id) values (${saved[0].id}, ${citation.chunkId}, ${citation.number}, ${input.classId})`,
         );
       }
       // Any citation failure rejects the transaction, rolling back the answer too.
