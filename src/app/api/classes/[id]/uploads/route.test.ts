@@ -8,8 +8,9 @@ vi.mock("server-only", () => ({}));
 
 const CLASS_ID = "550e8400-e29b-41d4-a716-446655440000";
 const USER_ID = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
-const FILE_ID = "7d444840-9dc0-11d1-b245-5ffdce74fad2";
 const UPLOAD_URL = "https://storage.example.test/signed-upload";
+const UUID_V4 =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function request(body: BodyInit) {
   return new Request(`http://localhost/api/classes/${CLASS_ID}/uploads`, {
@@ -30,9 +31,6 @@ describe("POST /api/classes/[id]/uploads", () => {
     typeof vi.fn<UploadRouteDependencies["requireUser"]>
   >;
   let isMember: ReturnType<typeof vi.fn<UploadRouteDependencies["isMember"]>>;
-  let createFileId: ReturnType<
-    typeof vi.fn<UploadRouteDependencies["createFileId"]>
-  >;
   let createPendingFile: ReturnType<
     typeof vi.fn<UploadRouteDependencies["createPendingFile"]>
   >;
@@ -43,14 +41,12 @@ describe("POST /api/classes/[id]/uploads", () => {
   beforeEach(() => {
     requireUser = vi.fn<UploadRouteDependencies["requireUser"]>();
     isMember = vi.fn<UploadRouteDependencies["isMember"]>();
-    createFileId = vi.fn<UploadRouteDependencies["createFileId"]>();
     createPendingFile = vi.fn<UploadRouteDependencies["createPendingFile"]>();
     createSignedUploadUrl =
       vi.fn<UploadRouteDependencies["createSignedUploadUrl"]>();
 
     requireUser.mockResolvedValue({ id: USER_ID });
     isMember.mockResolvedValue(true);
-    createFileId.mockReturnValue(FILE_ID);
     createPendingFile.mockResolvedValue(undefined);
     createSignedUploadUrl.mockResolvedValue(UPLOAD_URL);
   });
@@ -59,7 +55,6 @@ describe("POST /api/classes/[id]/uploads", () => {
     return createUploadHandler({
       requireUser,
       isMember,
-      createFileId,
       createPendingFile,
       createSignedUploadUrl,
     });
@@ -133,15 +128,17 @@ describe("POST /api/classes/[id]/uploads", () => {
       ),
       context(),
     );
-    const storagePath = `${CLASS_ID}/${USER_ID}/${FILE_ID}`;
+    const body = (await response.json()) as {
+      fileId: string;
+      uploadUrl: string;
+    };
+    const storagePath = `${CLASS_ID}/${USER_ID}/${body.fileId}`;
 
     expect(response.status).toBe(201);
-    await expect(response.json()).resolves.toEqual({
-      fileId: FILE_ID,
-      uploadUrl: UPLOAD_URL,
-    });
+    expect(body.fileId).toMatch(UUID_V4);
+    expect(body.uploadUrl).toBe(UPLOAD_URL);
     expect(createPendingFile).toHaveBeenCalledWith({
-      id: FILE_ID,
+      id: body.fileId,
       classId: CLASS_ID,
       uploadedBy: USER_ID,
       name: "lecture.pdf",

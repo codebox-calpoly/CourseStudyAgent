@@ -27,7 +27,6 @@ export type PendingFile = {
 export type UploadRouteDependencies = {
   requireUser: () => Promise<SignedInUser>;
   isMember: (userId: string, classId: string) => Promise<boolean>;
-  createFileId: () => string;
   createPendingFile: (file: PendingFile) => Promise<void>;
   createSignedUploadUrl: (storagePath: string) => Promise<string>;
 };
@@ -39,7 +38,6 @@ function errorResponse(error: string, status: number) {
 export function createUploadHandler({
   requireUser,
   isMember,
-  createFileId,
   createPendingFile,
   createSignedUploadUrl,
 }: UploadRouteDependencies) {
@@ -97,7 +95,7 @@ export function createUploadHandler({
       return errorResponse(validation.reason, 400);
     }
 
-    const fileId = createFileId();
+    const fileId = crypto.randomUUID();
     const storagePath = `${classId}/${user.id}/${fileId}`;
 
     try {
@@ -141,7 +139,6 @@ async function unavailableCreateSignedUploadUrl(): Promise<string> {
 export const POST = createUploadHandler({
   requireUser,
   isMember: unavailableIsMember,
-  createFileId: () => crypto.randomUUID(),
   createPendingFile,
   createSignedUploadUrl: unavailableCreateSignedUploadUrl,
 });

@@ -29,9 +29,8 @@ it.skipIf(!hasLocalDatabase())(
     const db = getDb();
     const userId = randomUUID();
     const classId = randomUUID();
-    const fileId = randomUUID();
     const uploadUrl = "https://storage.example.test/signed-upload";
-    const storagePath = `${classId}/${userId}/${fileId}`;
+    let fileId: string | undefined;
 
     try {
       await db.insert(authUsers).values({ id: userId });
@@ -47,10 +46,9 @@ it.skipIf(!hasLocalDatabase())(
       const post = createUploadHandler({
         requireUser: async () => ({ id: userId }),
         isMember: async () => true,
-        createFileId: () => fileId,
         createPendingFile,
         createSignedUploadUrl: async (path) => {
-          expect(path).toBe(storagePath);
+          expect(path).toMatch(new RegExp(`^${classId}/${userId}/`));
           return uploadUrl;
         },
       });
@@ -70,13 +68,19 @@ it.skipIf(!hasLocalDatabase())(
       const response = await post(request, {
         params: Promise.resolve({ id: classId }),
       });
+      const body = (await response.json()) as {
+        fileId: string;
+        uploadUrl: string;
+      };
+      fileId = body.fileId;
+      const storagePath = `${classId}/${userId}/${fileId}`;
       const [storedFile] = await db
         .select()
         .from(files)
         .where(eq(files.id, fileId));
 
       expect(response.status).toBe(201);
-      await expect(response.json()).resolves.toEqual({ fileId, uploadUrl });
+      expect(body).toEqual({ fileId, uploadUrl });
       expect(storedFile).toMatchObject({
         id: fileId,
         classId,
@@ -86,7 +90,7 @@ it.skipIf(!hasLocalDatabase())(
         status: "pending",
       });
     } finally {
-      await db.delete(files).where(eq(files.id, fileId));
+      if (fileId) await db.delete(files).where(eq(files.id, fileId));
       await db.delete(classes).where(eq(classes.id, classId));
       await db.delete(users).where(eq(users.id, userId));
       await db.delete(authUsers).where(eq(authUsers.id, userId));
