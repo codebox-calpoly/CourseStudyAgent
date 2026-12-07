@@ -19,6 +19,16 @@ export type ClassRouteDependencies = {
   getDb: () => Pick<PgDatabase<PgQueryResultHKT>, "select">;
 };
 
+function classRouteError(error: unknown, fallback: string) {
+  if (error instanceof UnauthorizedError)
+    return Response.json({ error: error.message }, { status: 401 });
+  if (error instanceof ForbiddenError)
+    return Response.json({ error: error.message }, { status: 403 });
+  if (error instanceof InvalidCodeError || error instanceof ExpiredCodeError)
+    return Response.json({ error: error.message }, { status: 400 });
+  return Response.json({ error: fallback }, { status: 500 });
+}
+
 function createClassListHandler(
   { requireUser, getDb }: ClassRouteDependencies,
   includeUser: boolean,
@@ -46,19 +56,7 @@ function createClassListHandler(
         { headers: { "Cache-Control": "private, no-store" } },
       );
     } catch (error) {
-      if (
-        error instanceof UnauthorizedError ||
-        error instanceof ForbiddenError
-      ) {
-        return Response.json(
-          { error: error.message },
-          { status: error instanceof UnauthorizedError ? 401 : 403 },
-        );
-      }
-      return Response.json(
-        { error: "Unable to load your classes" },
-        { status: 500 },
-      );
+      return classRouteError(error, "Unable to load your classes");
     }
   };
 }
@@ -96,16 +94,7 @@ function createMemberClassHandler(
         headers: { "Cache-Control": "private, no-store" },
       });
     } catch (error) {
-      if (
-        error instanceof UnauthorizedError ||
-        error instanceof ForbiddenError
-      ) {
-        return Response.json(
-          { error: error.message },
-          { status: error instanceof UnauthorizedError ? 401 : 403 },
-        );
-      }
-      return Response.json({ error: errorMessage }, { status: 500 });
+      return classRouteError(error, errorMessage);
     }
   };
 }
@@ -190,19 +179,7 @@ export function createCreateClassHandler({
         headers: { "Cache-Control": "private, no-store" },
       });
     } catch (error) {
-      if (
-        error instanceof UnauthorizedError ||
-        error instanceof ForbiddenError
-      ) {
-        return Response.json(
-          { error: error.message },
-          { status: error instanceof UnauthorizedError ? 401 : 403 },
-        );
-      }
-      return Response.json(
-        { error: "Unable to create class" },
-        { status: 500 },
-      );
+      return classRouteError(error, "Unable to create class");
     }
   };
 }
@@ -239,21 +216,7 @@ export function createJoinClassHandler({
         headers: { "Cache-Control": "private, no-store" },
       });
     } catch (error) {
-      if (
-        error instanceof UnauthorizedError ||
-        error instanceof ForbiddenError ||
-        error instanceof InvalidCodeError ||
-        error instanceof ExpiredCodeError
-      ) {
-        const status =
-          error instanceof UnauthorizedError
-            ? 401
-            : error instanceof ForbiddenError
-              ? 403
-              : 400;
-        return Response.json({ error: error.message }, { status });
-      }
-      return Response.json({ error: "Unable to join class" }, { status: 500 });
+      return classRouteError(error, "Unable to join class");
     }
   };
 }

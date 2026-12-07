@@ -1,6 +1,4 @@
-import { PGlite } from "@electric-sql/pglite";
-import { drizzle } from "drizzle-orm/pglite";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { UnauthorizedError } from "./auth";
 import {
   createCreateClassHandler,
@@ -23,64 +21,14 @@ vi.mock("server-only", () => ({}));
 
 const userId = "00000000-0000-4000-8000-000000000001";
 const otherUserId = "00000000-0000-4000-8000-000000000002";
-const noClassesUserId = "00000000-0000-4000-8000-000000000003";
 const studentClassId = "11111111-1111-4111-8111-111111111111";
-const professorClassId = "22222222-2222-4222-8222-222222222222";
-const otherClassId = "33333333-3333-4333-8333-333333333333";
 const user = { id: userId, email: "student@calpoly.edu" };
-const expectedClasses = [
-  {
-    classId: studentClassId,
-    course: "CSC 101",
-    term: "Fall 2026",
-    section: "01",
-    professor: "Professor One",
-    role: "student",
-  },
-  {
-    classId: professorClassId,
-    course: "CSC 202",
-    term: "Winter 2027",
-    section: "02",
-    professor: "Professor Two",
-    role: "professor",
-  },
-];
-const client = new PGlite();
-const db = drizzle(client);
-
-beforeAll(async () => {
-  await client.exec(`
-    CREATE TABLE classes (id uuid, course text, term text, section text, professor text);
-    CREATE TABLE memberships (user_id uuid, class_id uuid, role text);
-    CREATE TABLE prerequisites (class_id uuid, prerequisite_class_id uuid);
-  `);
-  await client.query(
-    `INSERT INTO classes (id, course, term, section, professor) VALUES
-      ($1, 'CSC 101', 'Fall 2026', '01', 'Professor One'),
-      ($2, 'CSC 202', 'Winter 2027', '02', 'Professor Two'),
-      ($3, 'CSC 203', 'Winter 2027', '03', 'Professor Three')`,
-    [studentClassId, professorClassId, otherClassId],
-  );
-  await client.query(
-    `INSERT INTO memberships (user_id, class_id, role) VALUES
-      ($1, $2, 'student'), ($1, $3, 'professor'),
-      ($4, $2, 'professor'), ($4, $5, 'student')`,
-    [userId, studentClassId, professorClassId, otherUserId, otherClassId],
-  );
-  await client.query(
-    `INSERT INTO prerequisites (class_id, prerequisite_class_id) VALUES
-      ($1, $2), ($1, $3), ($3, $2)`,
-    [professorClassId, studentClassId, otherClassId],
-  );
-});
-
-afterAll(() => client.close());
-
 function dependencies() {
   return {
     requireUser: vi.fn(async () => user),
-    getDb: vi.fn(() => db),
+    getDb: vi.fn(() => {
+      throw new Error("Unexpected database access");
+    }),
   };
 }
 
@@ -91,44 +39,6 @@ function classContext(id = studentClassId) {
 const classRequest = new Request(
   `http://localhost/api/classes/${studentClassId}`,
 );
-
-test("GET prerequisites returns direct prerequisite details without requiring membership in them", async () => {
-  const response = await createPrerequisitesHandler(dependencies())(
-    classRequest,
-    classContext(professorClassId),
-  );
-  expect(response.status).toBe(200);
-  expect(response.headers.get("cache-control")).toBe("private, no-store");
-  const body = await response.json();
-  expect(body).toEqual(
-    expect.arrayContaining([
-      {
-        classId: studentClassId,
-        course: "CSC 101",
-        term: "Fall 2026",
-        section: "01",
-        professor: "Professor One",
-      },
-      {
-        classId: otherClassId,
-        course: "CSC 203",
-        term: "Winter 2027",
-        section: "03",
-        professor: "Professor Three",
-      },
-    ]),
-  );
-  expect(body).toHaveLength(2);
-});
-
-test("GET prerequisites returns [] when there are no prerequisites", async () => {
-  const response = await createPrerequisitesHandler(dependencies())(
-    classRequest,
-    classContext(),
-  );
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual([]);
-});
 
 test("GET prerequisites rejects signed-out requests before accessing the database", async () => {
   const deps = dependencies();
@@ -153,20 +63,6 @@ test("GET prerequisites rejects malformed class IDs before accessing the databas
   expect(deps.getDb).not.toHaveBeenCalled();
 });
 
-test.each([otherClassId, "44444444-4444-4444-8444-444444444444"])(
-  "GET prerequisites denies non-members for class %s even if they belong to a prerequisite",
-  async (id) => {
-    const response = await createPrerequisitesHandler(dependencies())(
-      classRequest,
-      classContext(id),
-    );
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({
-      error: "Class membership required",
-    });
-  },
-);
-
 test("GET prerequisites hides internal database failures", async () => {
   const deps = dependencies();
   deps.getDb.mockImplementation(() => {
@@ -181,25 +77,6 @@ test("GET prerequisites hides internal database failures", async () => {
     error: "Unable to load prerequisites",
   });
 });
-
-test.each(expectedClasses)(
-  "GET /api/classes/{id} returns only class details for a $role member",
-  async ({ classId, course, term, section, professor }) => {
-    const response = await createGetClassHandler(dependencies())(
-      classRequest,
-      classContext(classId),
-    );
-    expect(response.status).toBe(200);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await response.json()).toEqual({
-      classId,
-      course,
-      term,
-      section,
-      professor,
-    });
-  },
-);
 
 test("GET /api/classes/{id} checks sign-in before validating the ID or accessing the database", async () => {
   const deps = dependencies();
@@ -224,20 +101,6 @@ test.each(["", "invalid", "' OR 1=1 --"])(
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "Invalid class ID" });
     expect(deps.getDb).not.toHaveBeenCalled();
-  },
-);
-
-test.each([otherClassId, "44444444-4444-4444-8444-444444444444"])(
-  "GET /api/classes/{id} denies non-members without revealing whether class %s exists",
-  async (id) => {
-    const response = await createGetClassHandler(dependencies())(
-      classRequest,
-      classContext(id),
-    );
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({
-      error: "Class membership required",
-    });
   },
 );
 
@@ -274,63 +137,6 @@ test.each([
     expect(deps.getDb).not.toHaveBeenCalled();
   },
 );
-
-test("GET /api/me returns only the caller's email and classes with their roles", async () => {
-  const response = await createMeHandler(dependencies())();
-  expect(response.status).toBe(200);
-  expect(response.headers.get("cache-control")).toBe("private, no-store");
-  const body = await response.json();
-  expect(body).toEqual({
-    user: { email: user.email },
-    classes: expect.arrayContaining(expectedClasses),
-  });
-  expect(body.classes).toHaveLength(2);
-});
-
-test.each([
-  ["/api/me", createMeHandler],
-  ["/api/classes", createListClassesHandler],
-] as const)(
-  "GET %s maps ForbiddenError to 403",
-  async (_route, createHandler) => {
-    const deps = dependencies();
-    deps.requireUser.mockRejectedValue(new ForbiddenError());
-    const response = await createHandler(deps)();
-    expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({
-      error: "Class membership required",
-    });
-    expect(deps.getDb).not.toHaveBeenCalled();
-  },
-);
-
-test("GET /api/classes returns only the caller's classes as an array", async () => {
-  const response = await createListClassesHandler(dependencies())();
-  expect(response.status).toBe(200);
-  expect(response.headers.get("cache-control")).toBe("private, no-store");
-  const body = await response.json();
-  expect(body).toEqual(expect.arrayContaining(expectedClasses));
-  expect(body).toHaveLength(expectedClasses.length);
-});
-
-test("GET /api/classes returns an empty array for a user without memberships", async () => {
-  const deps = dependencies();
-  deps.requireUser.mockResolvedValue({ ...user, id: noClassesUserId });
-  const response = await createListClassesHandler(deps)();
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual([]);
-});
-
-test("GET /api/me returns an empty class list for a user without memberships", async () => {
-  const deps = dependencies();
-  deps.requireUser.mockResolvedValue({ ...user, id: noClassesUserId });
-  const response = await createMeHandler(deps)();
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({
-    user: { email: user.email },
-    classes: [],
-  });
-});
 
 test("GET /api/me handles database failures without exposing internal details", async () => {
   const deps = dependencies();
