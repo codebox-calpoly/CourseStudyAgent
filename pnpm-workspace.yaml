@@ -3,3 +3,6 @@ allowBuilds:
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+overrides:
+  # Newer Prism components require Node 24; the project supports Node 22.
+  "@stoplight/prism-core": 5.8.0

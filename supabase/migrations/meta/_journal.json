@@ -47,6 +47,13 @@
     {
       "idx": 6,
       "version": "7",
+      "when": 1796256000000,
+      "tag": "20261203000000_row_level_security",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
       "when": 1796420834087,
       "tag": "20261204214714_common_khan",
       "breakpoints": true

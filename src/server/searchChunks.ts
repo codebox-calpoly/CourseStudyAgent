@@ -57,7 +57,7 @@ export async function searchChunks(
       files,
       and(eq(chunks.fileId, files.id), eq(chunks.classId, files.classId)),
     )
-    .where(inArray(chunks.classId, classIds))
+    .where(and(inArray(chunks.classId, classIds), eq(files.status, "ready")))
     .orderBy(distance)
     .limit(limit);
 }
