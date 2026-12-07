@@ -13,6 +13,7 @@ import {
   files,
   messageCitations,
   messages,
+  prerequisites,
   users,
 } from "./schema";
 
@@ -208,6 +209,84 @@ it.skipIf(!hasLocalDatabase())(
               embedding: Array.from({ length: EMBEDDING_DIMENSIONS }, () => 0),
             })
             .returning();
+
+          const [transitiveClass] = await tx
+            .insert(classes)
+            .values({
+              course: `transitive-${randomUUID()}`,
+              term: "Fall 2026",
+              section: "001",
+              professor: "Integration Test",
+            })
+            .returning();
+          const [transitiveFile] = await tx
+            .insert(files)
+            .values({
+              classId: transitiveClass.id,
+              uploadedBy: userId,
+              name: "transitive.txt",
+              storagePath: `integration/${randomUUID()}`,
+            })
+            .returning();
+          const [transitiveChunk] = await tx
+            .insert(chunks)
+            .values({
+              fileId: transitiveFile.id,
+              classId: transitiveClass.id,
+              content: "Transitive material",
+              embedding: chunk.embedding,
+            })
+            .returning();
+          await tx.insert(prerequisites).values([
+            { classId: course.id, prerequisiteClassId: otherClass.id },
+            { classId: otherClass.id, prerequisiteClassId: transitiveClass.id },
+          ]);
+          const [prerequisiteCitation] = await tx
+            .insert(messageCitations)
+            .values({
+              ...citationValues,
+              chunkId: otherChunk.id,
+              citationNumber: 4,
+            })
+            .returning();
+          await tx
+            .update(messageCitations)
+            .set({ chunkId: otherChunk.id })
+            .where(eq(messageCitations.id, citation.id));
+          await tx
+            .update(messageCitations)
+            .set({ chunkId: chunk.id })
+            .where(eq(messageCitations.id, citation.id));
+          for (const chunkId of [transitiveChunk.id]) {
+            await expect(
+              tx.transaction((savepoint) =>
+                savepoint
+                  .insert(messageCitations)
+                  .values({ ...citationValues, chunkId, citationNumber: 5 }),
+              ),
+            ).rejects.toMatchObject({ cause: { code: "23503" } });
+            await expect(
+              tx.transaction((savepoint) =>
+                savepoint
+                  .update(messageCitations)
+                  .set({ chunkId })
+                  .where(eq(messageCitations.id, citation.id)),
+              ),
+            ).rejects.toMatchObject({ cause: { code: "23503" } });
+          }
+          await tx
+            .delete(prerequisites)
+            .where(eq(prerequisites.classId, course.id));
+          expect(
+            await tx
+              .select()
+              .from(messageCitations)
+              .where(eq(messageCitations.id, prerequisiteCitation.id)),
+          ).toHaveLength(1);
+          await tx
+            .update(messageCitations)
+            .set({ citationNumber: 6, chunkId: otherChunk.id })
+            .where(eq(messageCitations.id, prerequisiteCitation.id));
 
           // Neither the conversation's class nor the chunk's class can disguise a mismatch.
           for (const classId of [course.id, otherClass.id]) {

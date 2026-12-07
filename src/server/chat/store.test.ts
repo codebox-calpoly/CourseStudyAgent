@@ -47,8 +47,8 @@ function database(failCitation = false) {
             const role = q.sql.includes("'assistant'") ? "assistant" : "user";
             staged.push({
               role,
-              content: q.params[1] as string,
-              key: q.params[2] as string,
+              content: q.params[2] as string,
+              key: q.params[3] as string,
             });
             rows = [{ id: "answer" }];
           } else if (
@@ -89,7 +89,7 @@ describe("message persistence transaction", () => {
     expect(db.transaction).toHaveBeenCalledTimes(1);
     expect(state.map((row) => row.role)).toEqual(["user", "assistant"]);
     expect(queries.at(-1)?.sql).toContain("insert into message_citations");
-    expect(queries.at(-1)?.params).toEqual(["answer", "chunk", 1]);
+    expect(queries.at(-1)?.params).toEqual(["answer", "class", "chunk", 1]);
     expect(result.citations).toEqual([
       { number: 1, label: "my notes", date: "2026-11-01" },
     ]);

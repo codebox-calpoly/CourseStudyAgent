@@ -20,7 +20,7 @@ it.skipIf(!url)(
         sql`create temporary table conversations (id uuid primary key default gen_random_uuid(), class_id uuid not null, user_id uuid not null)`,
       );
       await db.execute(
-        sql`create temporary table messages (id uuid primary key default gen_random_uuid(), created_at timestamptz default now(), conversation_id uuid references conversations(id), role text, content text, idempotency_key text, unique(conversation_id, idempotency_key))`,
+        sql`create temporary table messages (id uuid primary key default gen_random_uuid(), created_at timestamptz default now(), conversation_id uuid references conversations(id), class_id uuid not null, role text, content text, idempotency_key text, unique(conversation_id, idempotency_key))`,
       );
       await db.execute(
         sql`create temporary table files (id uuid primary key, name text, kind text, taught_on date, created_at timestamptz default now(), uploaded_by uuid, professor_released boolean)`,
@@ -29,7 +29,7 @@ it.skipIf(!url)(
         sql`create temporary table chunks (id uuid primary key, file_id uuid references files(id))`,
       );
       await db.execute(
-        sql`create temporary table message_citations (message_id uuid references messages(id), chunk_id uuid references chunks(id), citation_number integer)`,
+        sql`create temporary table message_citations (message_id uuid references messages(id), class_id uuid not null, chunk_id uuid references chunks(id), citation_number integer)`,
       );
       const input = {
         userId: randomUUID(),
