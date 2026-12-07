@@ -41,6 +41,57 @@ Before opening a PR: `pnpm lint && pnpm typecheck && pnpm test && pnpm format`. 
 
 Layout: `src/app` (routes), `src/components` (UI), `src/lib` (shared helpers), `src/server` (backend-only code: db, parsing, retrieval).
 
+### API mock
+
+After `pnpm install`, run `pnpm mock` to serve the examples in
+[`docs/openapi.yaml`](docs/openapi.yaml) at `http://127.0.0.1:4010`.
+No database, Supabase account, AI key, or real session is needed.
+Stop it with Ctrl+C; restart it after editing the specification.
+
+The backend uses Supabase session cookies, matching #62. Same-origin browser
+requests send those automatically; do not add an Authorization header. Supabase
+manages the real cookie names and values.
+
+For the mock, send `Cookie: sb-project-ref-auth-token=mock-user` and
+`Accept: application/json`. This is an illustrative cookie name and fake value,
+not a real Supabase session. POST and PUT bodies also need `Content-Type: application/json`.
+A missing or empty mock session cookie returns 401, and an Authorization header
+alone is not accepted. The mock does not verify real sessions or class membership.
+Use `Prefer: code=403` to simulate a forbidden response,
+or select another documented error with `code=400`, `code=401`, or `code=429`.
+Chat also supports `code=409` for a retry-key conflict and `code=503` for an unavailable backend.
+Errors use `{ error: string }`, including malformed JSON requests.
+The small wrapper around Prism preserves that error format. The bare Prism CLI
+returns an object inside `error` for malformed JSON, which differs from this API's contract.
+
+For example, open the mock origin `http://127.0.0.1:4010` in a browser and run
+this in that page's console to set a fake cookie and fetch the examples:
+
+```js
+document.cookie = "sb-project-ref-auth-token=mock-user; Path=/; SameSite=Lax";
+const response = await fetch("http://127.0.0.1:4010/api/classes", {
+  credentials: "include",
+  headers: { Accept: "application/json" },
+});
+const classes = await response.json();
+```
+
+For a frontend on another port, use the same hostname (`127.0.0.1` for both)
+and `credentials: "include"` so the browser can send the fake cookie. The mock
+permits credentialed requests from localhost and 127.0.0.1 development origins.
+Browsers manage the Cookie header; frontend fetch code cannot set it directly.
+
+Responses are fixed examples. Creating classes or voting does not persist data,
+upload URLs do not accept bytes, and upload statuses do not advance over time.
+Chat requests require `{ message, idempotencyKey, conversationId? }`. Use a new
+key for each question and reuse it unchanged on retries. The stateless mock
+does not save keys or detect conflicts; use `Prefer: code=409` to simulate one.
+Its default JSON response is a mock-only convenience. With `Accept: text/event-stream`,
+it sends static `message`, `citations`, and `done` events matching the #44 draft.
+The backend draft buffers validated answers rather than streaming live tokens;
+its public route currently returns 503 while integrations are pending. The API
+contract remains a draft pending review.
+
 ### Environment validation
 
 Call `getEnv()` from `src/lib/env.ts` when server-side configuration is needed.
@@ -67,6 +118,39 @@ a fresh local database gets all application tables and pgvector before the
 `pnpm db:reset` to recreate the local database and reapply every migration, and
 `pnpm db:stop` when finished. The migration files are for local Supabase only;
 this repository does not link to a hosted Supabase project.
+
+The RLS isolation tests require the local database and fail if `DATABASE_URL`
+is missing or the database is unavailable. Export the local URL in your shell
+before running `pnpm test` (the test runner does not load `.env.local`):
+
+```bash
+export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres
+pnpm test
+```
+
+The migration creates a private `course-files` storage bucket. File objects
+are readable only when their object name matches an authorized file's
+`storage_path`. Storage paths must be unique; the migration will fail if
+existing file rows have duplicate paths. Client database writes are denied;
+trusted server operations use the service role.
+
+`chunks.embedding` has an HNSW index using `vector_cosine_ops` for cosine
+distance. Retrieval should order by `embedding <=> query_vector` ascending and
+use a `LIMIT`; cosine similarity is `1 - distance`. Other distance operators
+need their own matching indexes. HNSW is approximate: it trades recall for
+speed, and costs additional storage, build time, and insert/update work.
+When PostgreSQL uses HNSW, filtering by class can leave fewer than the requested
+number of matches because the filter is applied to the index's candidates. With
+pgvector 0.8.0 or later, `SET LOCAL hnsw.iterative_scan = 'strict_order'` inside
+the search transaction lets the index scan more candidates when needed while
+preserving distance order. Increasing `hnsw.ef_search` can also improve recall;
+both settings can increase query work and latency, and iterative scans remain
+subject to scan limits. Measure result counts, recall, and performance on
+representative data, and use exact search when necessary. PostgreSQL may instead
+choose an exact filtered plan, so inspect `EXPLAIN` when evaluating a query.
+Cosine indexes omit zero vectors, so embeddings and query vectors must be
+nonzero for indexed retrieval. The migration creates the index non-concurrently,
+which can block writes while it builds on an existing table.
 
 ### AI helpers
 
