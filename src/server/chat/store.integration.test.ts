@@ -5,14 +5,18 @@ import postgres from "postgres";
 import { expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { adaptChatDatabase, createMessageStore } from "./store";
+import { createProductionChatHandler } from "./production";
 import * as schema from "../db/schema";
 
-// Explicit opt-in to a LOCAL disposable PostgreSQL database. All tables below
+// Use the explicit chat URL or CI/local Supabase DATABASE_URL. All tables below
 // are connection-local temporary tables, not the application's real tables.
-const url = process.env.CHAT_TEST_DATABASE_URL;
+const url = process.env.CHAT_TEST_DATABASE_URL ?? process.env.DATABASE_URL;
 it.skipIf(!url)(
   "PostgreSQL rolls back a failed citation and serializes duplicate requests",
   async () => {
+    if (!["localhost", "127.0.0.1", "[::1]"].includes(new URL(url!).hostname)) {
+      throw new Error("Chat integration tests require a local database");
+    }
     const client = postgres(url!, { max: 1 });
     const db = drizzle(client, { schema });
     try {
@@ -68,6 +72,61 @@ it.skipIf(!url)(
       expect(
         await db.execute(sql`select * from message_citations`),
       ).toHaveLength(1);
+      const otherUser = randomUUID();
+      await db.execute(
+        sql`update files set uploaded_by = ${otherUser} where id = ${fileId}`,
+      );
+      const handler = createProductionChatHandler({
+        requireUser: async () => ({ id: input.userId }),
+        isMember: async () => true,
+        checkRateLimit: () => true,
+        getClassScope: async () => [input.classId],
+        retrieve: async () => [
+          {
+            id: chunkId,
+            text: "Private source text",
+            fileId,
+            fileName: "own.pdf",
+            uploadedBy: otherUser,
+            professorReleased: false,
+            kind: "notes",
+            date: new Date("2026-11-01"),
+            similarity: 0.9,
+          },
+        ],
+        classify: async () => "answer",
+        answer: async () => ({
+          text: "A concept [1]",
+          inputTokens: 1,
+          outputTokens: 1,
+        }),
+        detectSignal: async () => null,
+        saveMessage: store,
+        logUsage: () => {},
+        primaryModel: "fake/primary",
+        backupModel: "fake/backup",
+        estimateCost: () => null,
+      });
+      const response = await handler(
+        new Request("http://localhost/chat", {
+          method: "POST",
+          body: JSON.stringify({
+            message: "Explain recursion",
+            idempotencyKey: "route-key",
+          }),
+        }),
+        { params: Promise.resolve({ id: input.classId }) },
+      );
+      expect(response.status).toBe(200);
+      const body = await response.text();
+      expect(body).toContain("event: done");
+      expect(body).toContain("a classmate's notes");
+      expect(body).toContain("2026-11-01");
+      expect(body).not.toContain("own.pdf");
+      expect(await db.execute(sql`select * from messages`)).toHaveLength(4);
+      expect(
+        await db.execute(sql`select * from message_citations`),
+      ).toHaveLength(2);
     } finally {
       await client.end({ timeout: 5 });
     }
