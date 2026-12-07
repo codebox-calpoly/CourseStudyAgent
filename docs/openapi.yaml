@@ -465,7 +465,8 @@ paths:
       summary: List my conversations in this class
       description: |
         Requires class membership. Returns only the caller's conversations, never
-        another classmate's private chat. An empty list is valid.
+        another classmate's private chat, newest first. Each preview is the first
+        user message capped at 80 characters. An empty list is valid.
       responses:
         "200":
           description: The caller's conversations in the requested class.
@@ -476,8 +477,9 @@ paths:
                 items:
                   $ref: "#/components/schemas/Conversation"
               example:
-                - conversationId: 44444444-4444-4444-8444-444444444444
+                - id: 44444444-4444-4444-8444-444444444444
                   createdAt: "2026-11-22T18:00:00Z"
+                  preview: "Explain recursion."
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -496,8 +498,10 @@ paths:
       description: |
         Requires ownership of the conversation and membership in its class.
         A classmate, including a professor, cannot read another user's chat.
-        Return 403 for a conversation the caller cannot access without disclosing
-        its owner. User messages have an empty citations array.
+        Return the same 404 for missing and foreign conversations without
+        disclosing existence or ownership. An owner who is no longer a class
+        member receives 403. Messages are oldest first; user messages have an
+        empty citations array.
       responses:
         "200":
           description: Messages in chronological order with privacy-safe citations.
@@ -516,6 +520,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          description: The conversation is missing or belongs to another user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Conversation not found
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1042,13 +1054,17 @@ components:
     Conversation:
       type: object
       additionalProperties: false
-      required: [conversationId, createdAt]
+      required: [id, createdAt, preview]
       properties:
-        conversationId:
+        id:
           $ref: "#/components/schemas/ResourceId"
         createdAt:
           type: string
           format: date-time
+        preview:
+          type: string
+          maxLength: 80
+          description: First user message, or an empty string for an empty conversation.
     Message:
       type: object
       additionalProperties: false
