@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/server/inngest/client", () => ({
+  inngest: { send: vi.fn(async () => undefined) },
+}));
 
+import { inngest } from "@/server/inngest/client";
 import { ForbiddenError } from "@/server/membership";
 import { POST } from "./route";
 
@@ -121,5 +125,19 @@ describe("POST upload completion", () => {
       "file/ingest.requested",
       { fileId },
     );
+  });
+
+  it("uses the shared Inngest client when no event sender is injected", async () => {
+    const { session, membership, files, storage } = setup();
+    vi.mocked(inngest.send).mockClear();
+
+    expect(
+      (await POST(request, context, { session, membership, files, storage }))
+        .status,
+    ).toBe(202);
+    expect(inngest.send).toHaveBeenCalledExactlyOnceWith({
+      name: "file/ingest.requested",
+      data: { fileId },
+    });
   });
 });

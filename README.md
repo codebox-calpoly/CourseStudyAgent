@@ -41,6 +41,24 @@ Before opening a PR: `pnpm lint && pnpm typecheck && pnpm test && pnpm format`. 
 
 Layout: `src/app` (routes), `src/components` (UI), `src/lib` (shared helpers), `src/server` (backend-only code: db, parsing, retrieval).
 
+### Local Inngest
+
+Add `INNGEST_DEV=1` to `.env.local`, then run the app and Inngest Dev Server
+in separate terminals:
+
+```bash
+pnpm dev
+```
+
+```bash
+npx --ignore-scripts=false inngest-cli@latest dev -u http://localhost:3000/api/inngest
+```
+
+Open `http://localhost:8288` to inspect registered functions, events, and
+runs. If Next.js uses a different port, change `3000` in the Inngest command.
+Local development does not require `INNGEST_EVENT_KEY` or
+`INNGEST_SIGNING_KEY`; use real keys in production.
+
 ### API mock
 
 After `pnpm install`, run `pnpm mock` to serve the examples in

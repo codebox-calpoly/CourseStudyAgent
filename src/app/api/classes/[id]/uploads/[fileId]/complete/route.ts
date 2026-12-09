@@ -4,6 +4,7 @@ import { MAX_FILE_SIZE_BYTES } from "@/lib/validateUpload";
 import { requireUser, UnauthorizedError } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { files } from "@/server/db/schema";
+import { inngest } from "@/server/inngest/client";
 import { ForbiddenError, requireMember } from "@/server/membership";
 
 type User = { id: string };
@@ -46,7 +47,6 @@ type CompleteUploadDependencies = {
     /** Returns the storage-reported byte size, or null when the object is absent. */
     getObjectSize(storagePath: string): Promise<number | null>;
   };
-  // TODO(#42): Wire the Inngest event sender for file/ingest.requested.
   eventSender?: {
     send(
       name: "file/ingest.requested",
@@ -109,8 +109,8 @@ function createCompleteUploadHandler(deps: CompleteUploadDependencies) {
     if (!file)
       return Response.json({ error: "File not found" }, { status: 404 });
 
-    // TODO(#42, #43): Remove this setup fallback after both production adapters are wired.
-    if (!deps.storage || !deps.eventSender)
+    // TODO(#43): Remove this setup fallback after production storage is wired.
+    if (!deps.storage)
       return Response.json(
         { error: "Upload completion is not configured" },
         { status: 503 },
@@ -137,7 +137,8 @@ function createCompleteUploadHandler(deps: CompleteUploadDependencies) {
       );
 
     try {
-      await deps.eventSender.send("file/ingest.requested", { fileId });
+      await (deps.eventSender?.send("file/ingest.requested", { fileId }) ??
+        inngest.send({ name: "file/ingest.requested", data: { fileId } }));
     } catch {
       return Response.json(
         { error: "Could not start file processing" },
@@ -150,14 +151,14 @@ function createCompleteUploadHandler(deps: CompleteUploadDependencies) {
 }
 
 /**
- * Storage and event adapters are being added separately. The optional third
- * argument keeps this route's behavior directly testable with fakes while
- * allowing Next.js to call it with its normal two arguments.
+ * The storage adapter is being added separately. The optional third argument
+ * keeps this route's behavior directly testable with fakes while allowing
+ * Next.js to call it with its normal two arguments.
  */
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string; fileId: string }> },
-  // TODO(#42, #43): Supply production storage and event adapters by default.
+  // TODO(#43): Supply the production storage adapter by default.
   deps: CompleteUploadDependencies = {},
 ): Promise<Response> {
   return createCompleteUploadHandler(deps)(request, context);
