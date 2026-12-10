@@ -344,6 +344,52 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /api/classes/{id}/files/{fileId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: ID of the class that contains the file.
+        schema:
+          $ref: "#/components/schemas/ResourceId"
+      - name: fileId
+        in: path
+        required: true
+        description: ID of the file to delete.
+        schema:
+          $ref: "#/components/schemas/ResourceId"
+    delete:
+      operationId: deleteFile
+      summary: Delete a file from a class
+      description: |
+        Only the file's uploader or a professor in the class may delete it.
+        Missing files and files the caller cannot delete both return 404.
+        The database record and derived chunks and citations are deleted;
+        storage cleanup is best effort and does not change a successful response.
+      responses:
+        "204":
+          description: The file was deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The file does not exist in this class or the caller cannot delete it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: File not found
+        "503":
+          description: The file could not be deleted because of a server-side failure.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Could not delete file
+
   /api/classes/{id}/chat:
     parameters:
       - $ref: "#/components/parameters/ClassId"
