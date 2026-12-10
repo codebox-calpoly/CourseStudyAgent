@@ -36,6 +36,7 @@ const operations = [
   ["post", "/api/classes/{id}/uploads"],
   ["post", "/api/classes/{id}/uploads/{fileId}/complete"],
   ["get", "/api/classes/{id}/files"],
+  ["delete", "/api/classes/{id}/files/{fileId}"],
   ["post", "/api/classes/{id}/chat"],
   ["get", "/api/classes/{id}/conversations"],
   ["get", "/api/conversations/{conversationId}/messages"],

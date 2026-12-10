@@ -373,6 +373,14 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The caller is authenticated but a broader authorization policy denies this operation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: You do not have access to this resource.
         "404":
           description: The file does not exist in this class or the caller cannot delete it.
           content:
@@ -381,6 +389,8 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 error: File not found
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "503":
           description: The file could not be deleted because of a server-side failure.
           content:
