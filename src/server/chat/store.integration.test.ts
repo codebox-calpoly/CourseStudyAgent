@@ -33,7 +33,7 @@ it.skipIf(!url)(
         sql`create temporary table chunks (id uuid primary key, file_id uuid references files(id), class_id uuid not null, unique(id,class_id))`,
       );
       await db.execute(
-        sql`create temporary table message_citations (message_id uuid, chunk_id uuid, class_id uuid not null, citation_number integer, unique(message_id,citation_number), foreign key(message_id,class_id) references messages(id,class_id), foreign key(chunk_id,class_id) references chunks(id,class_id))`,
+        sql`create temporary table message_citations (message_id uuid, chunk_id uuid, class_id uuid not null, citation_number integer, unique(message_id,citation_number), foreign key(message_id,class_id) references messages(id,class_id), foreign key(chunk_id) references chunks(id))`,
       );
       const input = {
         userId: randomUUID(),

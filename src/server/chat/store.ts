@@ -121,18 +121,18 @@ export function createMessageStore(
         sql`select role, content from messages where conversation_id = ${conversationId} order by created_at desc, id desc limit 10`,
       );
       await tx.execute(
-        sql`insert into messages (conversation_id, role, content, idempotency_key, created_at, class_id) values (${conversationId}, 'user', ${input.message}, ${userKey}, clock_timestamp(), ${input.classId})`,
+        sql`insert into messages (conversation_id, class_id, role, content, idempotency_key, created_at) values (${conversationId}, ${input.classId}, 'user', ${input.message}, ${userKey}, clock_timestamp())`,
       );
       const history: GuardrailInput["recentMessages"] = [...recent]
         .reverse()
         .map(({ role, content }) => ({ role, content }));
       const answer = await respond(history);
       const saved = await tx.execute<{ id: string }>(
-        sql`insert into messages (conversation_id, role, content, idempotency_key, created_at, class_id) values (${conversationId}, 'assistant', ${answer.text}, ${answerKey}, clock_timestamp(), ${input.classId}) returning id`,
+        sql`insert into messages (conversation_id, class_id, role, content, idempotency_key, created_at) values (${conversationId}, ${input.classId}, 'assistant', ${answer.text}, ${answerKey}, clock_timestamp()) returning id`,
       );
       for (const citation of answer.citations) {
         await tx.execute(
-          sql`insert into message_citations (message_id, chunk_id, citation_number, class_id) values (${saved[0].id}, ${citation.chunkId}, ${citation.number}, ${input.classId})`,
+          sql`insert into message_citations (message_id, class_id, chunk_id, citation_number) values (${saved[0].id}, ${input.classId}, ${citation.chunkId}, ${citation.number})`,
         );
       }
       // Any citation failure rejects the transaction, rolling back the answer too.
