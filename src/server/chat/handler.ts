@@ -1,5 +1,6 @@
 import "server-only";
 import { presentCitation } from "./citations";
+import { suggestTip } from "./suggestions";
 import { z } from "zod";
 import { parseCitations } from "@/lib/citations";
 import { AI_REQUEST_TIMEOUT_MS } from "@/lib/aiConfig";
@@ -152,6 +153,8 @@ export function createChatHandler(deps: ChatDependencies) {
       const { message, idempotencyKey, conversationId } = parsed.data;
       // Buffer untrusted model output until privacy validation and the DB commit.
       // This prevents partial private text or uncommitted answers escaping over SSE.
+      // Replays skip detection because their original guardrail result is not persisted.
+      let suggestionAllowed = false;
       const result = await deps.saveMessage(
         { userId: user.id, classId, message, idempotencyKey, conversationId },
         async (recentMessages): Promise<StoredAnswer> => {
@@ -199,10 +202,13 @@ export function createChatHandler(deps: ChatDependencies) {
             user.id,
             request.signal,
           );
+          const leaked = leaksPrivateText(answer.text, sources, user.id);
+          suggestionAllowed =
+            (label === "answer" || label === "hint_only") && !leaked;
           const text =
             label === "confidential" || label === "embargoed"
               ? refusals[label]
-              : leaksPrivateText(answer.text, sources, user.id)
+              : leaked
                 ? refusals.confidential
                 : answer.text;
           const { citations, invalidCitations } = parseCitations(
@@ -227,7 +233,7 @@ export function createChatHandler(deps: ChatDependencies) {
       );
       const encoder = new TextEncoder();
       const stream = new ReadableStream<Uint8Array>({
-        start(controller) {
+        async start(controller) {
           const event = (name: string, value: unknown) =>
             controller.enqueue(
               encoder.encode(
@@ -236,6 +242,16 @@ export function createChatHandler(deps: ChatDependencies) {
             );
           event("message", { text: result.text });
           event("citations", { citations: result.citations });
+          if (suggestionAllowed) {
+            const suggestion = await suggestTip(
+              deps,
+              message,
+              classId,
+              user.id,
+              request.signal,
+            );
+            if (suggestion) event("suggestion", suggestion);
+          }
           event("done", { conversationId: result.conversationId });
           controller.close();
         },
