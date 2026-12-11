@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -35,8 +36,22 @@ beforeAll(async () => {
     CREATE TABLE messages (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), created_at timestamptz DEFAULT now(), conversation_id uuid NOT NULL, class_id uuid NOT NULL, role text, content text, idempotency_key text, UNIQUE(conversation_id,idempotency_key), UNIQUE(id,class_id), FOREIGN KEY(conversation_id,class_id) REFERENCES conversations(id,class_id));
     CREATE TABLE files (id uuid PRIMARY KEY, name text, kind text, taught_on date, created_at timestamptz DEFAULT now(), uploaded_by uuid, professor_released boolean);
     CREATE TABLE chunks (id uuid PRIMARY KEY, file_id uuid REFERENCES files(id), class_id uuid NOT NULL, UNIQUE(id,class_id));
-    CREATE TABLE message_citations (message_id uuid NOT NULL, chunk_id uuid NOT NULL, class_id uuid NOT NULL, citation_number integer, UNIQUE(message_id,citation_number), FOREIGN KEY(message_id,class_id) REFERENCES messages(id,class_id), FOREIGN KEY(chunk_id,class_id) REFERENCES chunks(id,class_id));
+    CREATE TABLE prerequisites (class_id uuid NOT NULL, prerequisite_class_id uuid NOT NULL);
+    CREATE TABLE message_citations (message_id uuid NOT NULL, chunk_id uuid NOT NULL REFERENCES chunks(id), class_id uuid NOT NULL, citation_number integer, UNIQUE(message_id,citation_number), FOREIGN KEY(message_id,class_id) REFERENCES messages(id,class_id));
   `);
+  // Exercise the actual scope trigger from the generated migration.
+  const migration = readFileSync(
+    "supabase/migrations/20261207064025_jazzy_secret_warriors.sql",
+    "utf8",
+  );
+  for (const statement of migration.split("--> statement-breakpoint")) {
+    if (
+      statement.includes("CREATE FUNCTION public.validate_citation_scope()") ||
+      statement.includes("CREATE TRIGGER validate_citation_scope")
+    ) {
+      await client.exec(statement);
+    }
+  }
   await client.query(
     "INSERT INTO files VALUES ($1,'private.pdf','notes','2026-11-01',now(),$2,false)",
     [fileId, randomUUID()],

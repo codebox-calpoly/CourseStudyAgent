@@ -3,18 +3,9 @@ import { eq, sql } from "drizzle-orm";
 import { authUsers } from "drizzle-orm/supabase";
 import { expect, it, vi } from "vitest";
 import { createClass } from "../classes";
+import { hasLocalDatabase } from "./testDatabase";
 import { getDb } from "./index";
 import { memberships, users } from "./schema";
-
-function hasLocalDatabase() {
-  try {
-    return ["localhost", "127.0.0.1", "[::1]"].includes(
-      new URL(process.env.DATABASE_URL ?? "").hostname,
-    );
-  } catch {
-    return false;
-  }
-}
 
 it.skipIf(!hasLocalDatabase())(
   "provisions auth users idempotently and allows them to create a class",
