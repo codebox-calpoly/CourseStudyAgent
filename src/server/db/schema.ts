@@ -225,18 +225,22 @@ export const votes = pgTable(
   (table) => [unique().on(table.signalId, table.userId)],
 );
 
-export const examReports = pgTable("exam_reports", {
-  id: id(),
-  createdAt: createdAt(),
-  classId: uuid("class_id")
-    .notNull()
-    .references(() => classes.id, { onDelete: "cascade" }),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  examName: text("exam_name").notNull(),
-  topics: text("topics").array().notNull(),
-});
+export const examReports = pgTable(
+  "exam_reports",
+  {
+    id: id(),
+    createdAt: createdAt(),
+    classId: uuid("class_id")
+      .notNull()
+      .references(() => classes.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    examName: text("exam_name").notNull(),
+    topics: text("topics").array().notNull(),
+  },
+  (table) => [unique().on(table.classId, table.userId, table.examName)],
+);
 
 export const prerequisites = pgTable(
   "prerequisites",

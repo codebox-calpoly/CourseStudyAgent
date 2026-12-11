@@ -1,0 +1,1 @@
+ALTER TABLE "exam_reports" ADD CONSTRAINT "exam_reports_class_id_user_id_exam_name_unique" UNIQUE("class_id","user_id","exam_name");
