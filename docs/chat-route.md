@@ -27,7 +27,7 @@ POST body: `{ message, idempotencyKey, conversationId? }`. Omit `conversationId`
 
 Errors use `{ error: string }`: 400 malformed input, 401 signed out, 403 nonmember/foreign conversation, 409 key conflict, 429 rate limit, 503 unavailable model/storage/integration.
 
-Successful response is `text/event-stream` with message, citations and done events, plus the optional suggestion described below:
+Successful response is `text/event-stream` in this order: `message`, `citations`, an optional `suggestion`, then `done`. The example below includes a suggestion; it may be absent.
 
 ```text
 event: message
@@ -36,9 +36,14 @@ data: {"text":"Start with a base case. [1]"}
 event: citations
 data: {"citations":[{"number":1,"label":"a classmate's notes","date":"2026-11-01"}]}
 
+event: suggestion
+data: {"content":"The exam skips chapter 4, according to the professor.","topic":"Chapter 4","stance":"not_on_exam"}
+
 event: done
 data: {"conversationId":"..."}
 ```
+
+The optional `suggestion` has `{ content, topic, stance }`, with stance `on_exam`, `not_on_exam` or `info`. It is offered privately after the answer and citations are saved; it is never saved or shared automatically. Only the student's explicit sharing action through `POST /api/classes/{id}/signals` may publish it. Detection is skipped for `embargoed`/`confidential` requests, rejected private-text output, and idempotent replays whose original guardrail result is not stored. The answer and citation frames arrive before detection; a three-second deadline, detector failure, or no tip simply omits `suggestion` and still sends `done`. This event is the #74 proposal also documented in `docs/openapi.yaml`; spec approval remains pending.
 
 Model output is buffered until privacy checks and the database commit. This is SSE delivery of a validated answer, **not live token-by-token generation**. This tradeoff needs review: streaming raw tokens would release unsafe text before it can be rejected and would complicate retries. No partial model answer is emitted on failure.
 
