@@ -2,6 +2,7 @@ import { chunkText } from "@/lib/chunk";
 import { embedTexts as defaultEmbedTexts } from "@/server/ai";
 import { getDb } from "@/server/db";
 import { chunks as chunksTable, files as filesTable } from "@/server/db/schema";
+import { inngest } from "@/server/inngest/client";
 import { detectFileType } from "@/server/upload/detectFileType";
 import { extractText } from "@/server/upload/extractText";
 import { eq } from "drizzle-orm";
@@ -136,8 +137,6 @@ export function createIngestFile({
     },
   );
 }
-
-const inngest = new Inngest({ id: "course-study-agent" });
 
 const database: IngestFileDatabase = {
   async loadFile(fileId) {
