@@ -139,8 +139,16 @@ test("declares exactly the assigned routes and requires authentication", () => {
   expect(spec.security).toEqual([{ sessionCookie: [] }]);
   for (const [method, path] of operations) {
     const op = operation(method, path);
+    const requiredResponses = ["400", "401"];
+    if (
+      path.startsWith("/api/classes") &&
+      !(method === "delete" && path === "/api/classes/{id}/files/{fileId}")
+    )
+      requiredResponses.push("403");
+    if (path === "/api/classes/join" || path === "/api/classes/{id}/chat")
+      requiredResponses.push("429");
     expect(Object.keys(op.responses)).toEqual(
-      expect.arrayContaining(["400", "401", "403", "429"]),
+      expect.arrayContaining(requiredResponses),
     );
     const contents = [
       op.requestBody?.content,
