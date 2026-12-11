@@ -428,7 +428,18 @@ paths:
         2. citations: { citations } supplies entries with { number, label, date }.
            Citation markers such as [1] match number. A classmate's notes use a
            material-kind label such as "a classmate's notes", never a filename.
-        3. done: { conversationId } identifies the conversation for follow-ups.
+        3. suggestion (optional): { content, topic, stance } offers an anonymous
+           tip for the student to review. stance is on_exam, not_on_exam or info.
+           It is not saved or shared; only an explicit student action through
+           POST /api/classes/{id}/signals shares it. Skip for embargoed or
+           confidential questions. Detection runs after the answer commits and
+           has a three-second deadline. Failure, timeout or no tip omits this
+           event without preventing done. Replays omit suggestions because the
+           original guardrail label is not stored.
+        4. done: { conversationId } identifies the conversation for follow-ups.
+
+        The optional suggestion event is proposed in #74 and requires Snehil's
+        approval before this contract is frozen.
 
         Failures return the documented HTTP status and JSON error before SSE
         starts; the draft defines no midstream error event. A dropped stream
@@ -471,6 +482,9 @@ paths:
                 event: citations
                 data: {"citations":[{"number":1,"label":"a classmate's notes","date":"2026-11-18"}]}
 
+                event: suggestion
+                data: {"content":"The exam skips chapter 4, according to the professor.","topic":"Chapter 4","stance":"not_on_exam"}
+
                 event: done
                 data: {"conversationId":"44444444-4444-4444-8444-444444444444"}
 
@@ -507,7 +521,8 @@ paths:
       summary: List my conversations in this class
       description: |
         Requires class membership. Returns only the caller's conversations, never
-        another classmate's private chat. An empty list is valid.
+        another classmate's private chat, newest first. Each preview is the first
+        user message capped at 80 characters. An empty list is valid.
       responses:
         "200":
           description: The caller's conversations in the requested class.
@@ -518,8 +533,9 @@ paths:
                 items:
                   $ref: "#/components/schemas/Conversation"
               example:
-                - conversationId: 44444444-4444-4444-8444-444444444444
+                - id: 44444444-4444-4444-8444-444444444444
                   createdAt: "2026-11-22T18:00:00Z"
+                  preview: "Explain recursion."
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -538,8 +554,10 @@ paths:
       description: |
         Requires ownership of the conversation and membership in its class.
         A classmate, including a professor, cannot read another user's chat.
-        Return 403 for a conversation the caller cannot access without disclosing
-        its owner. User messages have an empty citations array.
+        Return the same 404 for missing and foreign conversations without
+        disclosing existence or ownership. An owner who is no longer a class
+        member receives 403. Messages are oldest first; user messages have an
+        empty citations array.
       responses:
         "200":
           description: Messages in chronological order with privacy-safe citations.
@@ -558,6 +576,14 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          description: The conversation is missing or belongs to another user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Conversation not found
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1057,9 +1083,21 @@ components:
     ChatResult:
       type: object
       additionalProperties: false
-      description: Mock-only combination of the draft's message, citations, and done event payloads.
+      description: Mock-only combination of the draft's message, citations, optional suggestion, and done event payloads.
       required: [conversationId, text, citations]
       properties:
+        suggestion:
+          type: object
+          additionalProperties: false
+          required: [content, topic, stance]
+          properties:
+            content:
+              type: string
+            topic:
+              type: string
+            stance:
+              type: string
+              enum: [on_exam, not_on_exam, info]
         conversationId:
           $ref: "#/components/schemas/ResourceId"
         text:
@@ -1072,13 +1110,17 @@ components:
     Conversation:
       type: object
       additionalProperties: false
-      required: [conversationId, createdAt]
+      required: [id, createdAt, preview]
       properties:
-        conversationId:
+        id:
           $ref: "#/components/schemas/ResourceId"
         createdAt:
           type: string
           format: date-time
+        preview:
+          type: string
+          maxLength: 80
+          description: First user message, or an empty string for an empty conversation.
     Message:
       type: object
       additionalProperties: false

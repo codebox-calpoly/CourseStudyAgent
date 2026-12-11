@@ -310,9 +310,10 @@ test("provides the documented SSE example without claiming live streaming", asyn
   expect(frames.map((frame) => frame.split(/\r?\n/)[0])).toEqual([
     "event: message",
     "event: citations",
+    "event: suggestion",
     "event: done",
   ]);
-  const doneData = frames[2]
+  const doneData = frames[3]
     .split(/\r?\n/)
     .find((line) => line.startsWith("data: "));
   expect(JSON.parse(doneData!.slice(6))).toEqual({
@@ -322,4 +323,23 @@ test("provides the documented SSE example without claiming live streaming", asyn
     const data = frame.split(/\r?\n/).find((line) => line.startsWith("data: "));
     expectPrivacy(JSON.parse(data!.slice(6)), false);
   }
+});
+
+test("exposes the merged history list shape and documents hidden conversations as 404", async () => {
+  const response = await fetch(
+    `${mock.url}/api/classes/${classId}/conversations`,
+    { headers: { Cookie: sessionCookie, Accept: "application/json" } },
+  );
+  expect(response.status).toBe(200);
+  const rows = (await response.json()) as {
+    id: string;
+    createdAt: string;
+    preview: string;
+  }[];
+  expect(rows.length).toBeGreaterThan(0);
+  expect(Object.keys(rows[0]).sort()).toEqual(["createdAt", "id", "preview"]);
+  expect(Array.from(rows[0].preview).length).toBeLessThanOrEqual(80);
+  expect(
+    operation("get", "/api/conversations/{conversationId}/messages").responses,
+  ).toHaveProperty("404");
 });
