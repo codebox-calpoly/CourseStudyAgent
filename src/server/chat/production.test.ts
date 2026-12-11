@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const mocks = vi.hoisted(() => ({
+  scope: vi.fn(),
   embed: vi.fn(),
   user: vi.fn(),
   member: vi.fn(),
@@ -22,7 +23,7 @@ vi.mock("../ai", () => ({ embedTexts: mocks.embed }));
 vi.mock("../searchChunks", () => ({ retrieve: mocks.retrieve }));
 vi.mock("../guardrail", () => ({ classifyQuestion: mocks.classify }));
 vi.mock("../getClassScope", () => ({
-  getClassScope: async (id: string) => [id],
+  getClassScope: mocks.scope,
 }));
 vi.mock("../db", () => ({
   getDb: () => ({
@@ -57,6 +58,7 @@ function run() {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.scope.mockResolvedValue([classId]);
   vi.spyOn(console, "info").mockImplementation(mocks.log);
   mocks.user.mockResolvedValue({ id: "me" });
   mocks.member.mockResolvedValue("student");
@@ -120,12 +122,32 @@ it("maps UnauthorizedError to 401 and ForbiddenError to 403", async () => {
   mocks.member.mockRejectedValue(new ForbiddenError());
   expect((await run()).status).toBe(403);
 });
-it("does not silently bypass the schema for prerequisite-class citations", async () => {
+it("rejects retrieved sources outside the authorized class scope", async () => {
   mocks.metadata.mockResolvedValue([
     { id: "file", classId: "other-class", professorReleased: false },
   ]);
   expect((await run()).status).toBe(503);
   expect(mocks.classify).not.toHaveBeenCalled();
+});
+
+it("accepts direct prerequisite citations using trusted release metadata", async () => {
+  const prerequisiteId = "22222222-2222-4222-8222-222222222222";
+  mocks.scope.mockResolvedValue([classId, prerequisiteId]);
+  mocks.metadata.mockResolvedValue([
+    { id: "file", classId: prerequisiteId, professorReleased: true },
+  ]);
+  const response = await run();
+  expect(response.status).toBe(200);
+  const body = await response.text();
+  expect(body).toContain("event: citations");
+  expect(body).toContain("own.pdf");
+  expect(body).toContain("event: done");
+  expect(mocks.retrieve).toHaveBeenCalledWith(
+    [classId, prerequisiteId],
+    "Explain",
+    expect.anything(),
+  );
+  expect(mocks.save).toHaveBeenCalled();
 });
 
 it("logs classifier and embedding attempts with request identity and known usage", async () => {

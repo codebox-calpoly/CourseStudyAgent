@@ -125,13 +125,6 @@ export function createProductionChatHandler(
           const file = byId.get(source.fileId);
           if (!file || !classIds.includes(file.classId))
             throw new Error("Invalid retrieval scope");
-          // The merged schema forbids cross-class citations. Do not weaken it or
-          // silently drop sources; keep this unsupported path explicit for review.
-          if (file.classId !== classIds[0])
-            throw new ChatHttpError(
-              503,
-              "Prerequisite citation storage is not configured",
-            );
           return {
             ...source,
             date: new Date(source.date),

@@ -7,14 +7,14 @@ This integration branch replaces the placeholder POST with the composed producti
 - [x] Connect merged class scope and Supabase authentication; UnauthorizedError maps to 401.
 - [x] Use shared requireMember from the history PR; ForbiddenError maps to 403. This is the helper portion of #65, not its unrelated class routes.
 - [x] Align store inserts with #47's final required class_id fields and retain compound foreign keys (#80).
-- [x] Connect #49 retrieval from the unmerged #64 branch. Enrich professorReleased from the trusted files table and validate class scope.
+- [x] Connect merged #49 retrieval (#64). Enrich professorReleased from the trusted files table and validate class scope.
 - [x] Connect the contextual classifier from #76 and optional suggestions from #78.
 - [x] Export the composed POST and test it with fake external providers; test actual PostgreSQL-backed persistence using PGlite.
 - [x] Implement per-token cost calculation with named constants. Unknown prices return null, never zero.
 - [ ] Select primary/backup model IDs and per-token prices. No live-model choices have been invented.
-- [ ] Merge the dependency PRs (#64, #76, #77, #78, #80) before this integration.
+- [ ] Merge the remaining suggestion dependency PR #78 before this integration; #64, #76, #77 and #80 have merged.
 - [ ] Approve the optional suggestion SSE event in #79 / OpenAPI #75.
-- [ ] Agree on prerequisite citations: #47's same-class foreign keys reject them. The adapter currently fails closed with 503 when retrieval includes such a source; it does not silently omit sources or weaken constraints.
+- [x] Enable direct prerequisite citations after #83 merged. The database enforces same-class or direct-prerequisite scope and rejects unrelated/transitive classes.
 - [ ] Run the local Supabase acceptance test and real signed-in end-to-end flow. Docker/PostgreSQL services and auth credentials are not available in this workspace.
 
 ## Contracts for teammate review
@@ -57,7 +57,7 @@ Usage logs cover answer, retrieval-embedding, classifier and tip-detector attemp
 
 ## Validation
 
-The unit tests use fake dependencies and a transactional database fake to test orchestration, privacy, retry timing, deduplication and rollback contracts. `store.integration.test.ts` additionally exercises actual PostgreSQL foreign-key rollback and duplicate requests when `CHAT_TEST_DATABASE_URL` points to a disposable local database. It uses temporary tables and is skipped without that explicit variable. Real sign-in, retrieval, classification and database migration compatibility remain integration checks, not claims made by the unit tests.
+The unit tests use fake dependencies and a transactional database fake to test orchestration, privacy, retry timing, deduplication and rollback contracts. `store.integration.test.ts` additionally exercises actual PostgreSQL foreign-key rollback and duplicate requests when `CHAT_TEST_DATABASE_URL` points to a disposable local database. It also accepts the local `DATABASE_URL` configured in CI, uses temporary tables, and is skipped without a local database URL. The database integration suite checks #83 against the migrated schema. Real sign-in, retrieval, classification and database migration compatibility remain integration checks, not claims made by the unit tests.
 
 ## Optional tip suggestion (#74, pending spec approval)
 
@@ -70,4 +70,4 @@ data: {"content":"The exam skips chapter 4, according to the professor.","topic"
 
 The handler sends the answer and citation frames before waiting for detection. The detector has a three-second deadline; failure, timeout or no detected tip yields no suggestion, and `done` still follows. Detection is skipped for embargoed/confidential results and any answer rejected by the private-text check. Idempotent replays skip detection because the original guardrail label is not stored. Detector usage is logged separately; unknown counts/cost remain null. Suggestions never write to `signals`; only the student's explicit sharing action through #70 may do that.
 
-The corresponding OpenAPI change is proposed separately on top of the unmerged #75 spec branch. Snehil must approve that event contract before this is ready to merge. Production chat remains blocked on #68.
+The corresponding OpenAPI change is proposed separately in #79; the base #75 spec has merged. Snehil must approve that event contract before this is ready to merge. Production chat remains blocked on #68.
