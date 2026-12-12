@@ -542,9 +542,13 @@ paths:
         Submit the anonymized content from the approved suggestion, not the raw
         private chat message. Detection alone never calls this operation.
         The backend retains the author internally for abuse handling but returns
-        no author identity. The assigned request contains content only.
+        no author identity. Content, topic, and stance are required. Content is
+        limited to 500 characters and topic to 100; neither may be blank.
+        Creation is limited to 10 tips per hour per user across classes.
+        The limiter is in memory and is not shared across server instances.
         The returned tip has mine: true and myVote: null; these fields are
         computed by the backend, never supplied by the frontend.
+      # PR #70 review note: the required topic and stance request fields need review before merge.
       requestBody:
         required: true
         content:
@@ -552,14 +556,26 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [content]
+              required: [content, topic, stance]
               properties:
                 content:
                   type: string
                   minLength: 1
+                  maxLength: 500
+                  pattern: '\S'
                   description: Approved anonymous tip text without personal details.
+                topic:
+                  type: string
+                  minLength: 1
+                  maxLength: 100
+                  pattern: '\S'
+                stance:
+                  type: string
+                  enum: [on_exam, not_on_exam, info]
             example:
               content: The professor said recursion may be on the next midterm.
+              topic: recursion
+              stance: on_exam
       responses:
         "201":
           description: The approved tip was shared without its author identity.
@@ -583,10 +599,11 @@ paths:
       summary: List the class's shared tips and vote counts
       description: |
         Requires class membership. Tips are shared but anonymous. Counts are
-        non-negative integers ready for signalScore(confirms, disputes).
+        non-negative integers; score is signalScore(confirms, disputes).
         An empty class feed returns []. No author identity is included.
         Each tip includes mine and myVote for the caller only. Disable voting
         when mine is true and show myVote as the caller's current selection.
+      # PR #70 review question: should mine, myVote, and createdAt remain alongside the issue's requested fields?
       responses:
         "200":
           description: Anonymous tips and their current vote counts.
@@ -597,31 +614,43 @@ paths:
                 items:
                   $ref: "#/components/schemas/Signal"
               example:
-                - signalId: 77777777-7777-4777-8777-777777777777
+                - id: 77777777-7777-4777-8777-777777777777
                   content: The professor said recursion may be on the next midterm.
+                  topic: recursion
+                  stance: on_exam
                   confirms: 4
                   disputes: 1
+                  score: 0.7142857142857143
                   mine: false
                   myVote: confirm
                   createdAt: "2026-11-22T17:00:00Z"
-                - signalId: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+                - id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
                   content: The next quiz covers recursion and linked lists.
+                  topic: recursion
+                  stance: on_exam
                   confirms: 2
                   disputes: 0
+                  score: 0.75
                   mine: true
                   myVote: null
                   createdAt: "2026-11-22T17:05:00Z"
-                - signalId: bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb
+                - id: bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb
                   content: Sorting algorithms may be on the next midterm.
+                  topic: sorting algorithms
+                  stance: on_exam
                   confirms: 0
                   disputes: 1
+                  score: 0.3333333333333333
                   mine: false
                   myVote: dispute
                   createdAt: "2026-11-22T17:10:00Z"
-                - signalId: cccccccc-cccc-4ccc-8ccc-cccccccccccc
+                - id: cccccccc-cccc-4ccc-8ccc-cccccccccccc
                   content: Review pointer diagrams before the next lab.
+                  topic: null
+                  stance: info
                   confirms: 0
                   disputes: 0
+                  score: 0.5
                   mine: false
                   myVote: null
                   createdAt: "2026-11-22T17:15:00Z"
@@ -645,6 +674,7 @@ paths:
         in the path. Voting on your own tip is forbidden. Each caller has at most
         one vote per tip. A changed value replaces the old vote; the same value
         leaves it unchanged. Author and voter identities are never returned.
+        Missing tips and tips in classes the caller has not joined both return 404.
       requestBody:
         required: true
         content:
@@ -680,13 +710,21 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
-          description: Not a class member, the tip is inaccessible, or this is your own tip.
+          description: The caller is the tip's author.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
               example:
                 error: You cannot vote on this tip.
+        "404":
+          description: The tip does not exist or the caller is not in its class.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Tip not found
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
@@ -1088,13 +1126,38 @@ components:
     Signal:
       type: object
       additionalProperties: false
-      required: [signalId, content, confirms, disputes, mine, myVote, createdAt]
+      required:
+        [
+          id,
+          content,
+          topic,
+          stance,
+          confirms,
+          disputes,
+          score,
+          mine,
+          myVote,
+          createdAt,
+        ]
       properties:
-        signalId:
+        id:
           $ref: "#/components/schemas/ResourceId"
         content:
           type: string
           description: Anonymous tip text without personal details.
+        topic:
+          type: string
+          nullable: true
+          description: Topic supplied by the suggestion; null for older tips without metadata.
+        stance:
+          type: string
+          enum: [on_exam, not_on_exam, info]
+        score:
+          type: number
+          minimum: 0
+          maximum: 1
+          readOnly: true
+          description: Confidence score computed as (confirms + 1) / (confirms + disputes + 2).
         confirms:
           type: integer
           minimum: 0
@@ -1191,10 +1254,13 @@ components:
     NewSignal:
       summary: A newly shared tip without an author field.
       value:
-        signalId: 77777777-7777-4777-8777-777777777777
+        id: 77777777-7777-4777-8777-777777777777
         content: The professor said recursion may be on the next midterm.
+        topic: recursion
+        stance: on_exam
         confirms: 0
         disputes: 0
+        score: 0.5
         mine: true
         myVote: null
         createdAt: "2026-11-22T17:00:00Z"
