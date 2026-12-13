@@ -40,7 +40,7 @@ event: done
 data: {"conversationId":"..."}
 ```
 
-The optional `suggestion` has `{ content, topic, stance }`, with stance `on_exam`, `not_on_exam` or `info`. It is offered privately after the answer and citations are saved; it is never saved or shared automatically. Only the student's explicit sharing action through `POST /api/classes/{id}/signals` may publish it. Detection is skipped for `embargoed`/`confidential` requests, rejected private-text output, and idempotent replays whose original guardrail result is not stored. The answer and citation frames arrive before detection; a three-second deadline, detector failure, or no tip simply omits `suggestion` and still sends `done`. This event is the #74 proposal also documented in `docs/openapi.yaml`; spec approval remains pending.
+The optional `suggestion` has `{ content, topic, stance }`, with stance `on_exam`, `not_on_exam` or `info`. It is offered privately after the answer and citations are saved; it is never saved or shared automatically. Only the student's explicit sharing action through `POST /api/classes/{id}/signals` may publish it. Detection is skipped for `embargoed`/`confidential` requests, rejected private-text output, and idempotent replays whose original guardrail result is not stored. The answer and citation frames arrive before detection; a three-second deadline, detector failure, or no tip simply omits `suggestion` and still sends `done`. This event is documented in `docs/openapi.yaml` and was approved in merged PR #79.
 
 Model output is buffered until privacy checks and the database commit. This is SSE delivery of a validated answer, **not live token-by-token generation**. This tradeoff needs review: streaming raw tokens would release unsafe text before it can be rejected and would complicate retries. No partial model answer is emitted on failure.
 
@@ -56,7 +56,7 @@ Usage logs currently cover answer-model attempts. Retrieval embedding usage and 
 
 The unit tests use fake dependencies and a transactional database fake to test orchestration, privacy, retry timing, deduplication and rollback contracts. `store.integration.test.ts` additionally exercises actual PostgreSQL foreign-key rollback and duplicate requests when `CHAT_TEST_DATABASE_URL` points to a disposable local database. It uses temporary tables and is skipped without that explicit variable. Real sign-in, retrieval, classification and database migration compatibility remain integration checks, not claims made by the unit tests.
 
-## Optional tip suggestion (#74, pending spec approval)
+## Optional tip suggestion (#74, spec approved)
 
 After the answer and citations commit, eligible new requests may receive one additional SSE event between `citations` and `done`:
 
@@ -67,4 +67,4 @@ data: {"content":"The exam skips chapter 4, according to the professor.","topic"
 
 The handler sends the answer and citation frames before waiting for detection. The detector has a three-second deadline; failure, timeout or no detected tip yields no suggestion, and `done` still follows. Detection is skipped for embargoed/confidential results and any answer rejected by the private-text check. Idempotent replays skip detection because the original guardrail label is not stored. Detector usage is logged separately; unknown counts/cost remain null. Suggestions never write to `signals`; only the student's explicit sharing action through #70 may do that.
 
-The corresponding OpenAPI change is proposed separately on top of the unmerged #75 spec branch. Snehil must approve that event contract before this is ready to merge. Production chat remains blocked on #68.
+The corresponding OpenAPI change was approved by Snehil and merged in #79 on December 11, 2026. Production activation still depends on #68; the combined integration is tracked in #81.
