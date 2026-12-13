@@ -175,10 +175,12 @@ export const messageCitations = pgTable(
   {
     id: id(),
     createdAt: createdAt(),
-    // Both references must match this class, which messages inherit from their conversation.
+    // The class belongs to the message; a chunk may belong to a direct prerequisite.
     classId: uuid("class_id").notNull(),
     messageId: uuid("message_id").notNull(),
-    chunkId: uuid("chunk_id").notNull(),
+    chunkId: uuid("chunk_id")
+      .notNull()
+      .references(() => chunks.id, { onDelete: "cascade" }),
     citationNumber: integer("citation_number").notNull(),
   },
   (table) => [
@@ -186,10 +188,6 @@ export const messageCitations = pgTable(
     foreignKey({
       columns: [table.messageId, table.classId],
       foreignColumns: [messages.id, messages.classId],
-    }).onDelete("cascade"),
-    foreignKey({
-      columns: [table.chunkId, table.classId],
-      foreignColumns: [chunks.id, chunks.classId],
     }).onDelete("cascade"),
   ],
 );
@@ -307,8 +305,8 @@ export const messageCitationsRelations = relations(
       references: [messages.id, messages.classId],
     }),
     chunk: one(chunks, {
-      fields: [messageCitations.chunkId, messageCitations.classId],
-      references: [chunks.id, chunks.classId],
+      fields: [messageCitations.chunkId],
+      references: [chunks.id],
     }),
   }),
 );
