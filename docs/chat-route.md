@@ -1,6 +1,6 @@
 # Chat integration (#68)
 
-This integration branch replaces the placeholder POST with the composed production handler. It includes pending dependency PRs for verification; do not merge it ahead of those dependencies. Missing model configuration still returns 503 intentionally. The model IDs and prices remain pending as requested by the user.
+This integration branch replaces the placeholder POST with the composed production handler. It includes the pending suggestion implementation from #78 for combined verification. Missing model configuration still returns 503 intentionally. The model IDs and prices remain pending as requested by the user.
 
 ## Integration checklist
 
@@ -12,10 +12,11 @@ This integration branch replaces the placeholder POST with the composed producti
 - [x] Export the composed POST and test it with fake external providers; test actual PostgreSQL-backed persistence using PGlite.
 - [x] Implement per-token cost calculation with named constants. Unknown prices return null, never zero.
 - [ ] Select primary/backup model IDs and per-token prices. No live-model choices have been invented.
-- [ ] Merge the remaining suggestion dependency PR #78 before this integration; #64, #76, #77 and #80 have merged.
-- [ ] Approve the optional suggestion SSE event in #79 / OpenAPI #75.
+- [ ] Complete review and merging of the combined chat/suggestion implementation (#81 and #78). Issue #74 depends on #68; the other implementation dependencies have merged.
+- [x] Approve the optional suggestion SSE event: Snehil approved #79, which merged on December 11, 2026.
 - [x] Enable direct prerequisite citations after #83 merged. The database enforces same-class or direct-prerequisite scope and rejects unrelated/transitive classes.
-- [ ] Run the local Supabase acceptance test and real signed-in end-to-end flow. Docker/PostgreSQL services and auth credentials are not available in this workspace.
+- [x] Run the Supabase acceptance tests with fake session/model adapters in GitHub CI.
+- [ ] Validate the real signed-in end-to-end flow after model configuration and deployment.
 
 ## Contracts for teammate review
 
@@ -43,7 +44,7 @@ event: done
 data: {"conversationId":"..."}
 ```
 
-The optional `suggestion` has `{ content, topic, stance }`, with stance `on_exam`, `not_on_exam` or `info`. It is offered privately after the answer and citations are saved; it is never saved or shared automatically. Only the student's explicit sharing action through `POST /api/classes/{id}/signals` may publish it. Detection is skipped for `embargoed`/`confidential` requests, rejected private-text output, and idempotent replays whose original guardrail result is not stored. The answer and citation frames arrive before detection; a three-second deadline, detector failure, or no tip simply omits `suggestion` and still sends `done`. This event is the #74 proposal also documented in `docs/openapi.yaml`; spec approval remains pending.
+The optional `suggestion` has `{ content, topic, stance }`, with stance `on_exam`, `not_on_exam` or `info`. It is offered privately after the answer and citations are saved; it is never saved or shared automatically. Only the student's explicit sharing action through `POST /api/classes/{id}/signals` may publish it. Detection is skipped for `embargoed`/`confidential` requests, rejected private-text output, and idempotent replays whose original guardrail result is not stored. The answer and citation frames arrive before detection; a three-second deadline, detector failure, or no tip simply omits `suggestion` and still sends `done`. This event is documented in `docs/openapi.yaml` and was approved in merged PR #79.
 
 Model output is buffered until privacy checks and the database commit. This is SSE delivery of a validated answer, **not live token-by-token generation**. This tradeoff needs review: streaming raw tokens would release unsafe text before it can be rejected and would complicate retries. No partial model answer is emitted on failure.
 
@@ -59,7 +60,7 @@ Usage logs cover answer, retrieval-embedding, classifier and tip-detector attemp
 
 The unit tests use fake dependencies and a transactional database fake to test orchestration, privacy, retry timing, deduplication and rollback contracts. `store.integration.test.ts` additionally exercises actual PostgreSQL foreign-key rollback and duplicate requests when `CHAT_TEST_DATABASE_URL` points to a disposable local database. It also accepts the local `DATABASE_URL` configured in CI, uses temporary tables, and is skipped without a local database URL. The database integration suite checks #83 against the migrated schema. Real sign-in, retrieval, classification and database migration compatibility remain integration checks, not claims made by the unit tests.
 
-## Optional tip suggestion (#74, pending spec approval)
+## Optional tip suggestion (#74, spec approved)
 
 After the answer and citations commit, eligible new requests may receive one additional SSE event between `citations` and `done`:
 
@@ -70,4 +71,4 @@ data: {"content":"The exam skips chapter 4, according to the professor.","topic"
 
 The handler sends the answer and citation frames before waiting for detection. The detector has a three-second deadline; failure, timeout or no detected tip yields no suggestion, and `done` still follows. Detection is skipped for embargoed/confidential results and any answer rejected by the private-text check. Idempotent replays skip detection because the original guardrail label is not stored. Detector usage is logged separately; unknown counts/cost remain null. Suggestions never write to `signals`; only the student's explicit sharing action through #70 may do that.
 
-The corresponding OpenAPI change is proposed separately in #79; the base #75 spec has merged. Snehil must approve that event contract before this is ready to merge. Production chat remains blocked on #68.
+The corresponding OpenAPI change was approved and merged in #79. Production activation still depends on #68, model configuration, implementation review and live-provider validation.
