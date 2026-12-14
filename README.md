@@ -168,3 +168,20 @@ an answer is supported. Tests inject SDK mock models and need no API key.
 
 Citations use individual `[n]` references. Grouped `[1, 2]` and range `[1-3]`
 forms are explicitly prohibited by the prompt and are not parsed.
+
+### Manual local Storage check
+
+Start local Supabase with `pnpm db:start` and apply the current migrations. The
+25 MiB bucket limit is supplied by issue #71 (PR #91); include that migration
+when checking the limit. Set `NEXT_PUBLIC_SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` in `.env.local` from `supabase status`. Keep the
+service role key server-side and never commit it.
+
+With the application running and a signed-in class member, send a `POST` to
+`/api/classes/<class-id>/uploads` with JSON containing the small file's `name`,
+MIME `type`, and byte `size`. Upload the file bytes with an HTTP `PUT` to the
+returned `uploadUrl`, using the matching content type. From a server-only
+script, call `downloadFile(createStorageClient(), storagePath)` for the
+pending file's stored path and compare the bytes with the original. Remove the
+test file and pending database record afterwards. This checks Storage; the
+completion route and ingestion event depend on issue #67.

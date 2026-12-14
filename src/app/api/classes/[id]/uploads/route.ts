@@ -5,6 +5,7 @@ import { requireUser, UnauthorizedError } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { files } from "@/server/db/schema";
 import { ForbiddenError, requireMember } from "@/server/membership";
+import { createSignedUploadUrl, createStorageClient } from "@/server/storage";
 
 const uploadRequestSchema = z.object({
   name: z.string().trim().min(1),
@@ -138,15 +139,11 @@ export async function createPendingFile(file: PendingFile): Promise<void> {
   await getDb().insert(files).values(file);
 }
 
-async function unavailableCreateSignedUploadUrl(): Promise<string> {
-  throw new Error("Supabase Storage is not configured");
-}
-
-// TO DO: Replace the remaining Storage placeholder during integration.
 /** Validates an upload request and returns a signed URL for direct file upload. */
 export const POST = createUploadHandler({
   requireUser,
   isMember,
   createPendingFile,
-  createSignedUploadUrl: unavailableCreateSignedUploadUrl,
+  createSignedUploadUrl: (path) =>
+    createSignedUploadUrl(createStorageClient(), path),
 });

@@ -2,6 +2,7 @@ import { chunkText } from "@/lib/chunk";
 import { embedTexts as defaultEmbedTexts } from "@/server/ai";
 import { getDb } from "@/server/db";
 import { chunks as chunksTable, files as filesTable } from "@/server/db/schema";
+import { createStorageClient, downloadFile } from "@/server/storage";
 import { detectFileType } from "@/server/upload/detectFileType";
 import { extractText } from "@/server/upload/extractText";
 import { eq } from "drizzle-orm";
@@ -172,12 +173,8 @@ const database: IngestFileDatabase = {
   },
 };
 
-async function unavailableDownloadFile(): Promise<Uint8Array> {
-  throw new Error("Supabase Storage is not configured");
-}
-
 export const ingestFile = createIngestFile({
   inngest,
   database,
-  downloadFile: unavailableDownloadFile, // Replace with the Supabase Storage download function
+  downloadFile: (path) => downloadFile(createStorageClient(), path),
 });
