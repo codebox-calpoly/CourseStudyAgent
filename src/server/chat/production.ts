@@ -1,4 +1,5 @@
 import "server-only";
+import { detectSignal } from "../detectSignal";
 import { and, eq } from "drizzle-orm";
 import { getChatModelId } from "@/lib/env";
 import { getDb } from "../db";
@@ -39,6 +40,8 @@ export function createProductionChatHandler(
       return rows.length > 0;
     },
     answer: generateChatAnswer,
+    detectSignal: (message, options) =>
+      detectSignal(message, undefined, options),
     saveMessage: (input, respond) => createMessageStore()(input, respond),
     logUsage: logChatUsage,
     // Resolve config per request, not at module import / next build time.

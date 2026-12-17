@@ -1,3 +1,4 @@
+import type { detectSignal } from "../detectSignal";
 import type { getClassScope } from "../getClassScope";
 
 export type GuardrailLabel =
@@ -80,6 +81,10 @@ export type ChatDependencies = {
     ) => Promise<StoredAnswer>,
   ) => Promise<ChatResult>;
   logUsage: (usage: Usage) => void;
+  detectSignal?: (
+    message: string,
+    options: NonNullable<Parameters<typeof detectSignal>[2]>,
+  ) => ReturnType<typeof detectSignal>;
   primaryModel: string;
   backupModel: string;
   estimateCost: (
