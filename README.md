@@ -137,6 +137,50 @@ a fresh local database gets all application tables and pgvector before the
 `pnpm db:stop` when finished. The migration files are for local Supabase only;
 this repository does not link to a hosted Supabase project.
 
+`pnpm db:reset` also loads `supabase/seed.sql` with fictional local fixtures:
+
+| Class                                                    | ID                                     | Members                       |
+| -------------------------------------------------------- | -------------------------------------- | ----------------------------- |
+| Fictional Studies 201 (class 1)                          | `20000000-0000-4000-8000-000000000001` | professor, student1, student2 |
+| Fictional Studies 101 (class 2, prerequisite of class 1) | `20000000-0000-4000-8000-000000000002` | student3                      |
+
+The accounts are `professor@calpoly.edu` (`10000000-0000-4000-8000-000000000001`),
+`student1@calpoly.edu` (`10000000-0000-4000-8000-000000000002`),
+`student2@calpoly.edu` (`10000000-0000-4000-8000-000000000003`), and
+`student3@calpoly.edu` (`10000000-0000-4000-8000-000000000004`). These
+are fictional local fixtures. Class 1 has join code `STUDY2` (expires December 31, 2030 UTC) and expired
+code `OLD234` (expired January 1, 2020 UTC). It also has files of each kind,
+ready chunks with fixed unit-vector embeddings, two tips and student votes.
+The seeded file records have no storage objects, so downloading them fails.
+
+To call authenticated routes as a seeded user without Azure, start the local
+Supabase stack and run the app on `http://127.0.0.1:3000` with
+`NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321` and the local
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from `supabase status`. Then run:
+
+```bash
+node scripts/seed-session.mjs student1
+```
+
+Choose `professor`, `student1`, `student2`, or `student3`. The script verifies a
+one-hour local session and prints a browser-console command and a curl cookie.
+Paste the browser command on `http://127.0.0.1:3000`, or use the printed `-b`
+argument with curl. The script signs tokens using the local Supabase JWT secret;
+these sessions do not refresh, so rerun it after expiry. Treat the printed
+cookie as a credential and use it only with your local stack. Normal sign-in
+still uses Azure.
+
+The private local `course-files` bucket limits uploads to 25 MiB and the MIME
+types in `src/lib/validateUpload.ts`. To check its settings after starting or
+resetting Supabase, query `storage.buckets` in Studio's SQL editor:
+
+```sql
+select id, public, file_size_limit, allowed_mime_types
+from storage.buckets where id = 'course-files';
+```
+
+The expected limit is `26214400` bytes and `public` is false.
+
 The RLS isolation tests require the local database and fail if `DATABASE_URL`
 is missing or the database is unavailable. Export the local URL in your shell
 before running `pnpm test` (the test runner does not load `.env.local`):
@@ -186,3 +230,20 @@ an answer is supported. Tests inject SDK mock models and need no API key.
 
 Citations use individual `[n]` references. Grouped `[1, 2]` and range `[1-3]`
 forms are explicitly prohibited by the prompt and are not parsed.
+
+### Manual local Storage check
+
+Start local Supabase with `pnpm db:start` and apply the current migrations. The
+25 MiB bucket limit is supplied by issue #71 (PR #91); include that migration
+when checking the limit. Set `NEXT_PUBLIC_SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` in `.env.local` from `supabase status`. Keep the
+service role key server-side and never commit it.
+
+With the application running and a signed-in class member, send a `POST` to
+`/api/classes/<class-id>/uploads` with JSON containing the small file's `name`,
+MIME `type`, and byte `size`. Upload the file bytes with an HTTP `PUT` to the
+returned `uploadUrl`, using the matching content type. From a server-only
+script, call `downloadFile(createStorageClient(), storagePath)` for the
+pending file's stored path and compare the bytes with the original. Remove the
+test file and pending database record afterwards. This checks Storage; the
+completion route and ingestion event depend on issue #67.

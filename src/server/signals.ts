@@ -8,6 +8,20 @@ export const MAX_SIGNAL_CONTENT_LENGTH = 2_000;
 
 type SignalDatabase = Pick<PgDatabase<PgQueryResultHKT>, "select" | "insert">;
 
+export class SignalNotFoundError extends Error {
+  constructor() {
+    super("You must be a class member to vote on this tip.");
+    this.name = "SignalNotFoundError";
+  }
+}
+
+export class SelfVoteError extends Error {
+  constructor() {
+    super("You cannot vote on your own tip.");
+    this.name = "SelfVoteError";
+  }
+}
+
 export async function createSignal(
   db: SignalDatabase,
   userId: string,
@@ -71,10 +85,10 @@ export async function voteOnSignal(
     .limit(1);
 
   if (!signal) {
-    throw new Error("You must be a class member to vote on this tip.");
+    throw new SignalNotFoundError();
   }
   if (signal.authorId === userId) {
-    throw new Error("You cannot vote on your own tip.");
+    throw new SelfVoteError();
   }
 
   await db
