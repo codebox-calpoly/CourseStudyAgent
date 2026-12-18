@@ -7,6 +7,7 @@ import {
 } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { deleteFile, FileNotFoundError } from "@/server/files";
+import { createStorageClient } from "@/server/storage";
 
 export async function DELETE(
   _request: Request,
@@ -22,7 +23,7 @@ export async function DELETE(
 
     const supabase = await createAuthClient();
     const user = await requireUser(supabase);
-    await deleteFile(getDb(), supabase, user.id, classId, fileId);
+    await deleteFile(getDb(), createStorageClient(), user.id, classId, fileId);
 
     return new Response(null, { status: 204 });
   } catch (error) {
