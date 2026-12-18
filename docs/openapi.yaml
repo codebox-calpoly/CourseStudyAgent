@@ -547,7 +547,8 @@ paths:
         Return the same 404 for missing and foreign conversations without
         disclosing existence or ownership. An owner who is no longer a class
         member receives 403. Messages are oldest first; user messages have an
-        empty citations array.
+        empty citations array. If a source file was deleted, an `[n]` marker may
+        have no matching citation; the frontend should display it as plain text.
       responses:
         "200":
           description: Messages in chronological order with privacy-safe citations.
