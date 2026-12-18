@@ -6,6 +6,7 @@ import { getDb } from "@/server/db";
 import { files } from "@/server/db/schema";
 import { inngest } from "@/server/inngest/client";
 import { ForbiddenError, requireMember } from "@/server/membership";
+import { createStorageClient, getObjectSize } from "@/server/storage";
 
 type User = { id: string };
 type PendingOwnedFile = { id: string; storagePath: string };
@@ -42,7 +43,6 @@ type CompleteUploadDependencies = {
       userId: string;
     }): Promise<PendingOwnedFile | null>;
   };
-  // TODO(#43): Wire getObjectSize, scoped to the course-files bucket.
   storage?: {
     /** Returns the storage-reported byte size, or null when the object is absent. */
     getObjectSize(storagePath: string): Promise<number | null>;
@@ -109,16 +109,10 @@ function createCompleteUploadHandler(deps: CompleteUploadDependencies) {
     if (!file)
       return Response.json({ error: "File not found" }, { status: 404 });
 
-    // TODO(#43): Remove this setup fallback after production storage is wired.
-    if (!deps.storage)
-      return Response.json(
-        { error: "Upload completion is not configured" },
-        { status: 503 },
-      );
-
     let sizeBytes: number | null;
     try {
-      sizeBytes = await deps.storage.getObjectSize(file.storagePath);
+      sizeBytes = await (deps.storage?.getObjectSize(file.storagePath) ??
+        getObjectSize(createStorageClient(), file.storagePath));
     } catch {
       return Response.json(
         { error: "Could not verify uploaded file" },
@@ -150,15 +144,10 @@ function createCompleteUploadHandler(deps: CompleteUploadDependencies) {
   };
 }
 
-/**
- * The storage adapter is being added separately. The optional third argument
- * keeps this route's behavior directly testable with fakes while allowing
- * Next.js to call it with its normal two arguments.
- */
+/** Optional dependencies let tests use fakes; normal requests use production adapters. */
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string; fileId: string }> },
-  // TODO(#43): Supply the production storage adapter by default.
   deps: CompleteUploadDependencies = {},
 ): Promise<Response> {
   return createCompleteUploadHandler(deps)(request, context);

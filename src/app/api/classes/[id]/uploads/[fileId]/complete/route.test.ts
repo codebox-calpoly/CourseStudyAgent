@@ -4,9 +4,14 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/server/inngest/client", () => ({
   inngest: { send: vi.fn(async () => undefined) },
 }));
+vi.mock("@/server/storage", () => ({
+  createStorageClient: vi.fn(() => ({})),
+  getObjectSize: vi.fn(async () => 1),
+}));
 
 import { inngest } from "@/server/inngest/client";
 import { ForbiddenError } from "@/server/membership";
+import { createStorageClient, getObjectSize } from "@/server/storage";
 import { POST } from "./route";
 
 const userId = "11111111-1111-4111-8111-111111111111";
@@ -139,5 +144,31 @@ describe("POST upload completion", () => {
       name: "file/ingest.requested",
       data: { fileId },
     });
+  });
+
+  it("checks storage through getObjectSize when no storage fake is injected", async () => {
+    const { session, membership, files, eventSender } = setup();
+    vi.mocked(createStorageClient).mockClear();
+    vi.mocked(getObjectSize).mockClear();
+
+    expect(
+      (
+        await POST(request, context, {
+          session,
+          membership,
+          files,
+          eventSender,
+        })
+      ).status,
+    ).toBe(202);
+    expect(createStorageClient).toHaveBeenCalledOnce();
+    expect(getObjectSize).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      storagePath,
+    );
+    expect(eventSender.send).toHaveBeenCalledExactlyOnceWith(
+      "file/ingest.requested",
+      { fileId },
+    );
   });
 });
