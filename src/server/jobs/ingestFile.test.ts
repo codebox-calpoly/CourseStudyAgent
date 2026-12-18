@@ -47,17 +47,28 @@ function createRecordingStep() {
 
 function createDatabase(file: IngestibleFile) {
   const savedChunks: ChunkToSave[] = [];
+  let currentFile: IngestibleFile | null = file;
   const database: IngestFileDatabase = {
-    loadFile: vi.fn(async () => file),
+    loadFile: vi.fn(async () => currentFile),
     replaceFileChunks: vi.fn(async (_fileId, chunks) => {
+      if (!currentFile) return false;
       savedChunks.splice(0, savedChunks.length, ...chunks);
+      return true;
     }),
     setFileStatus: vi.fn(async (_fileId, status) => {
-      file.status = status;
+      if (!currentFile) return false;
+      currentFile.status = status;
+      return true;
     }),
   };
 
-  return { database, savedChunks };
+  return {
+    database,
+    savedChunks,
+    deleteFile: () => {
+      currentFile = null;
+    },
+  };
 }
 
 function createJob(
@@ -151,6 +162,25 @@ describe("ingestFile", () => {
     await handler(context);
 
     expect(database.replaceFileChunks).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops quietly without retrying or marking the file failed when it is deleted during download", async () => {
+    const file = pendingFile();
+    const { database, savedChunks, deleteFile } = createDatabase(file);
+    const downloadFile = vi.fn(async () => {
+      deleteFile();
+      throw new Error("storage object was removed");
+    });
+    const { handler } = createJob(database, { downloadFile });
+
+    await expect(
+      handler({ event: { data: { fileId: file.id } }, step }),
+    ).resolves.toEqual({ status: "deleted" });
+
+    expect(downloadFile).toHaveBeenCalledOnce();
+    expect(database.replaceFileChunks).not.toHaveBeenCalled();
+    expect(database.setFileStatus).not.toHaveBeenCalled();
+    expect(savedChunks).toEqual([]);
   });
 
   it("configures three total attempts and marks an exhausted job failed", async () => {
