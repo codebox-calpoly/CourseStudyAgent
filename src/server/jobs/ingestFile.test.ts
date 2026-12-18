@@ -1,14 +1,20 @@
+import { readFile } from "node:fs/promises";
+
 import { Inngest, NonRetriableError } from "inngest";
 import { describe, expect, it, vi } from "vitest";
 
 import {
   createIngestFile,
   ingestFile,
+  mockEmbedTexts,
+  selectIngestEmbedder,
   type ChunkToSave,
   type FileStatus,
   type IngestFileDatabase,
   type IngestibleFile,
 } from "./ingestFile";
+import { embedTexts } from "@/server/ai";
+import { EMBEDDING_DIMENSIONS } from "@/lib/aiConfig";
 
 vi.mock("server-only", () => ({}));
 
@@ -106,6 +112,29 @@ function pendingFile(): IngestibleFile {
 }
 
 describe("ingestFile", () => {
+  it("uses valid local vectors only when the explicit dev setting is enabled", async () => {
+    const enabled = {
+      NODE_ENV: "development",
+      INNGEST_DEV: "1",
+      MOCK_INGEST_EMBEDDINGS: "1",
+    } as const;
+    expect(selectIngestEmbedder(enabled)).toBe(mockEmbedTexts);
+    expect(selectIngestEmbedder({ ...enabled, NODE_ENV: "production" })).toBe(
+      embedTexts,
+    );
+    expect(
+      selectIngestEmbedder({ ...enabled, MOCK_INGEST_EMBEDDINGS: "0" }),
+    ).toBe(embedTexts);
+
+    const vectors = await mockEmbedTexts(["first", "second"]);
+    expect(vectors).toHaveLength(2);
+    expect(vectors[0]).toHaveLength(EMBEDDING_DIMENSIONS);
+    expect(vectors[0][0]).toBe(1);
+    expect(vectors[0].slice(1).every((value) => value === 0)).toBe(true);
+    expect(vectors[1]).toEqual(vectors[0]);
+    expect(vectors[1]).not.toBe(vectors[0]);
+  });
+
   it("exports the registered Inngest function", () => {
     expect(ingestFile.id()).toBe("ingest-file");
   });
@@ -126,6 +155,30 @@ describe("ingestFile", () => {
         embedding: [0.1, 0.2, 0.3],
       },
     ]);
+  });
+
+  it("processes the bundled PDF to ready with local mock embeddings", async () => {
+    const file = pendingFile();
+    const { database, savedChunks } = createDatabase(file);
+    const bytes = new Uint8Array(
+      await readFile(
+        new URL("../upload/fixtures/known-text.pdf", import.meta.url),
+      ),
+    );
+    const { handler } = createJob(database, {
+      downloadFile: async () => bytes,
+      embedTexts: mockEmbedTexts,
+    });
+
+    await handler({ event: { data: { fileId: file.id } }, step });
+
+    expect(file.status).toBe("ready");
+    expect(savedChunks.length).toBeGreaterThan(0);
+    expect(
+      savedChunks.every(
+        (chunk) => chunk.embedding.length === EMBEDDING_DIMENSIONS,
+      ),
+    ).toBe(true);
   });
 
   it("processes the maximum 25MB file without returning its contents from the step", async () => {

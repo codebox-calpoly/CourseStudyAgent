@@ -1,7 +1,9 @@
 import { chunkText } from "@/lib/chunk";
+import { EMBEDDING_DIMENSIONS } from "@/lib/aiConfig";
 import { embedTexts as defaultEmbedTexts } from "@/server/ai";
 import { getDb } from "@/server/db";
 import { chunks as chunksTable, files as filesTable } from "@/server/db/schema";
+import { inngest } from "@/server/inngest/client";
 import { createStorageClient, downloadFile } from "@/server/storage";
 import { detectFileType } from "@/server/upload/detectFileType";
 import { extractText } from "@/server/upload/extractText";
@@ -10,6 +12,25 @@ import { Inngest, NonRetriableError } from "inngest";
 
 export const CHUNK_SIZE = 1000;
 export const CHUNK_OVERLAP = 150;
+
+/** Nonzero vectors for local ingestion smoke checks; they carry no semantic meaning. */
+export async function mockEmbedTexts(texts: string[]): Promise<number[][]> {
+  return texts.map(() => {
+    const vector = Array<number>(EMBEDDING_DIMENSIONS).fill(0);
+    vector[0] = 1;
+    return vector;
+  });
+}
+
+export function selectIngestEmbedder(
+  env: NodeJS.ProcessEnv = process.env,
+): typeof defaultEmbedTexts {
+  return env.NODE_ENV === "development" &&
+    env.INNGEST_DEV === "1" &&
+    env.MOCK_INGEST_EMBEDDINGS === "1"
+    ? mockEmbedTexts
+    : defaultEmbedTexts;
+}
 
 export type FileStatus = "pending" | "ready" | "failed";
 
@@ -155,8 +176,6 @@ export function createIngestFile({
   );
 }
 
-const inngest = new Inngest({ id: "course-study-agent" });
-
 const database: IngestFileDatabase = {
   async loadFile(fileId) {
     const file = await getDb().query.files.findFirst({
@@ -206,4 +225,5 @@ export const ingestFile = createIngestFile({
   inngest,
   database,
   downloadFile: (path) => downloadFile(createStorageClient(), path),
+  embedTexts: selectIngestEmbedder(),
 });
