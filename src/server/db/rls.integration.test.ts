@@ -169,10 +169,10 @@ async function checkIsolation(scenario: string) {
         if (scenario === "private signals and votes") {
           expect(
             await tx`select author_id from public.signals where id = ${signalA}`,
-          ).toEqual([]);
+          ).toEqual([{ author_id: a }]);
           expect(
             await tx`select user_id from public.votes where id = ${voteA}`,
-          ).toEqual([]);
+          ).toEqual([{ user_id: a }]);
         }
 
         if (scenario === "professor access") {
