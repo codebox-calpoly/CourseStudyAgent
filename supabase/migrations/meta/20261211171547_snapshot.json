@@ -1,6 +1,6 @@
 {
   "id": "60b5b5b4-342e-4bf1-bae7-8067ca74f508",
-  "prevId": "3168664d-57db-4356-bd90-cabe01e7b806",
+  "prevId": "6b4cbebe-e8eb-4739-8abe-2dabf58502e6",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -255,23 +255,7 @@
           "notNull": true
         }
       },
-      "indexes": {
-        "exam_reports_class_id_idx": {
-          "name": "exam_reports_class_id_idx",
-          "columns": [
-            {
-              "expression": "class_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "exam_reports_class_id_classes_id_fk": {
           "name": "exam_reports_class_id_classes_id_fk",
@@ -834,23 +818,7 @@
           "default": false
         }
       },
-      "indexes": {
-        "signals_class_id_idx": {
-          "name": "signals_class_id_idx",
-          "columns": [
-            {
-              "expression": "class_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "signals_class_id_classes_id_fk": {
           "name": "signals_class_id_classes_id_fk",

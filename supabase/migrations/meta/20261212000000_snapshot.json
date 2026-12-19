@@ -1,6 +1,6 @@
 {
-  "id": "3168664d-57db-4356-bd90-cabe01e7b806",
-  "prevId": "6b4cbebe-e8eb-4739-8abe-2dabf58502e6",
+  "id": "43207ee6-f840-41e8-9079-f6bdd6def10b",
+  "prevId": "60b5b5b4-342e-4bf1-bae7-8067ca74f508",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -293,7 +293,13 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "exam_reports_class_id_user_id_exam_name_unique": {
+          "name": "exam_reports_class_id_user_id_exam_name_unique",
+          "nullsNotDistinct": false,
+          "columns": ["class_id", "user_id", "exam_name"]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
