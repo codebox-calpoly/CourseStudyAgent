@@ -192,22 +192,26 @@ export const messageCitations = pgTable(
   ],
 );
 
-export const signals = pgTable("signals", {
-  id: id(),
-  createdAt: createdAt(),
-  classId: uuid("class_id")
-    .notNull()
-    .references(() => classes.id, { onDelete: "cascade" }),
-  authorId: uuid("author_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  content: text("content").notNull(),
-  topic: text("topic"),
-  stance: signalStance("stance").default("info").notNull(),
-  verifiedByProfessor: boolean("verified_by_professor")
-    .default(false)
-    .notNull(),
-});
+export const signals = pgTable(
+  "signals",
+  {
+    id: id(),
+    createdAt: createdAt(),
+    classId: uuid("class_id")
+      .notNull()
+      .references(() => classes.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    topic: text("topic"),
+    stance: signalStance("stance").default("info").notNull(),
+    verifiedByProfessor: boolean("verified_by_professor")
+      .default(false)
+      .notNull(),
+  },
+  (table) => [index("signals_class_id_idx").on(table.classId)],
+);
 
 export const votes = pgTable(
   "votes",
@@ -239,7 +243,10 @@ export const examReports = pgTable(
     examName: text("exam_name").notNull(),
     topics: text("topics").array().notNull(),
   },
-  (table) => [unique().on(table.classId, table.userId, table.examName)],
+  (table) => [
+    unique().on(table.classId, table.userId, table.examName),
+    index("exam_reports_class_id_idx").on(table.classId),
+  ],
 );
 
 export const prerequisites = pgTable(

@@ -32,7 +32,10 @@ export async function getTopicPredictions(
     .select({ topics: examReports.topics })
     .from(examReports)
     .where(eq(examReports.classId, classId));
-  return predictTopics(tips, reports);
+  return predictTopics(
+    tips.filter((tip) => tip.topic.trim().length > 0),
+    reports,
+  );
 }
 
 export async function submitExamReport(

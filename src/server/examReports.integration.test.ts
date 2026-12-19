@@ -95,6 +95,13 @@ it.skipIf(!hasLocalDatabase())(
                 topic: null,
                 stance: "on_exam" as const,
               },
+              ...["", " \t\n ", "\u00a0"].map((topic) => ({
+                classId,
+                authorId: first,
+                content: "Blank topic",
+                topic,
+                stance: "on_exam" as const,
+              })),
             ])
             .returning({ id: signals.id });
           await tx.insert(votes).values([
