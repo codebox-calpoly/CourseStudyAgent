@@ -68,3 +68,14 @@ it("estimates configured token prices and returns null for unknown pricing", () 
     }),
   ).toBeNull();
 });
+
+it("converts approved per-million Gateway prices into USD costs", () => {
+  expect(estimateCost("openai/gpt-4o-mini", 1_000_000, 1_000_000)).toBeCloseTo(
+    0.75,
+  );
+  expect(estimateCost("openai/gpt-4.1-mini", 1_000_000, 1_000_000)).toBeCloseTo(
+    2,
+  );
+  expect(estimateCost("openai/gpt-4o-mini", 1000, 100)).toBeCloseTo(0.00021);
+  expect(estimateCost("unknown/model", 10, 20)).toBeNull();
+});

@@ -1,18 +1,15 @@
 import "server-only";
 import { gateway, generateText } from "ai";
-import { ANSWER_MAX_OUTPUT_TOKENS } from "@/lib/aiConfig";
+import { ANSWER_MAX_OUTPUT_TOKENS, CHAT_MODEL } from "@/lib/aiConfig";
 import type { AnswerInput, ModelAnswer } from "./types";
 
-// Tech leads must select this along with CHAT_MODEL before production wiring.
-// Empty is intentionally unconfigured; tests supply explicit fake model IDs.
-export const BACKUP_CHAT_MODEL = "";
-
-// Pending tech-lead selection. Unknown prices must never be reported as zero.
-export const PRICED_CHAT_MODEL = "";
-export const CHAT_INPUT_PRICE_PER_TOKEN: number | null = null;
-export const CHAT_OUTPUT_PRICE_PER_TOKEN: number | null = null;
-export const BACKUP_INPUT_PRICE_PER_TOKEN: number | null = null;
-export const BACKUP_OUTPUT_PRICE_PER_TOKEN: number | null = null;
+// Approved Gateway IDs and USD prices from #68. Convert per-million prices once.
+export const BACKUP_CHAT_MODEL = "openai/gpt-4.1-mini";
+export const PRICED_CHAT_MODEL = CHAT_MODEL;
+export const CHAT_INPUT_PRICE_PER_TOKEN = 0.15 / 1_000_000;
+export const CHAT_OUTPUT_PRICE_PER_TOKEN = 0.6 / 1_000_000;
+export const BACKUP_INPUT_PRICE_PER_TOKEN = 0.4 / 1_000_000;
+export const BACKUP_OUTPUT_PRICE_PER_TOKEN = 1.6 / 1_000_000;
 type Prices = Record<string, { input: number | null; output: number | null }>;
 export function estimateCost(
   model: string,

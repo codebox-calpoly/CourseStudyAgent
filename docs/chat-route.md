@@ -1,6 +1,6 @@
 # Chat integration (#68)
 
-This integration branch replaces the placeholder POST with the composed production handler. It includes the pending suggestion implementation from #78 for combined verification. Missing model configuration still returns 503 intentionally. The model IDs and prices remain pending as requested by the user.
+This integration branch replaces the placeholder POST with the composed production handler. It includes the pending suggestion implementation from #78 for combined verification. The approved primary model is `openai/gpt-4o-mini`, with `openai/gpt-4.1-mini` as backup. Live calls require `AI_GATEWAY_API_KEY`.
 
 ## Integration checklist
 
@@ -11,12 +11,12 @@ This integration branch replaces the placeholder POST with the composed producti
 - [x] Connect the contextual classifier from #76 and optional suggestions from #78.
 - [x] Export the composed POST and test it with fake external providers; test actual PostgreSQL-backed persistence using PGlite.
 - [x] Implement per-token cost calculation with named constants. Unknown prices return null, never zero.
-- [ ] Select primary/backup model IDs and per-token prices. No live-model choices have been invented.
+- [x] Configure the models and pricing approved in #68: primary $0.15/$0.60 and backup $0.40/$1.60 per million input/output tokens.
 - [ ] Complete review and merging of the combined chat/suggestion implementation (#81 and #78). Issue #74 depends on #68; the other implementation dependencies have merged.
 - [x] Approve the optional suggestion SSE event: Snehil approved #79, which merged on December 11, 2026.
 - [x] Enable direct prerequisite citations after #83 merged. The database enforces same-class or direct-prerequisite scope and rejects unrelated/transitive classes.
 - [x] Run the Supabase acceptance tests with fake session/model adapters in GitHub CI.
-- [ ] Validate the real signed-in end-to-end flow after model configuration and deployment.
+- [ ] Validate the real signed-in end-to-end flow after deployment with a live AI Gateway key.
 
 ## Contracts for teammate review
 
@@ -54,7 +54,7 @@ Private filenames and text are withheld from the answer model; numbered source s
 
 The store holds a PostgreSQL transaction and user/class advisory lock during generation to serialize concurrent retries without adding tables beyond #47. It saves the user message, assistant response and citations in that transaction. Citation failure rolls everything back. Model attempts each time out after 30 seconds; primary gets one retry, then backup gets one attempt. Retrieval/classification time is additional. A future durable processing-state design could avoid holding a DB connection during generation. In-memory rate limits apply per process only.
 
-Usage logs cover answer, retrieval-embedding, classifier and tip-detector attempts. SDK callbacks supply known token counts; failed/cancelled attempts may not expose counts and remain null. Prices remain null until the configured model has known pricing.
+Usage logs cover answer, retrieval-embedding, classifier and tip-detector attempts. SDK callbacks supply known token counts; failed/cancelled attempts may not expose counts and remain null. Approved model prices are converted to per-token USD constants; unknown model overrides still produce null costs.
 
 ## Validation
 

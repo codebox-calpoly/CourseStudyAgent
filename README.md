@@ -224,9 +224,9 @@ which can block writes while it builds on an existing table.
 ### AI helpers
 
 `src/server/ai.ts` uses AI SDK v7 through AI Gateway. For live calls, set
-`AI_GATEWAY_API_KEY` and the tech-lead-selected Gateway model ID in `CHAT_MODEL`.
-There is no default chat model until that choice is made. Missing `CHAT_MODEL`
-fails only when a default chat call is requested, not when importing helpers.
+`AI_GATEWAY_API_KEY`. The approved default is `openai/gpt-4o-mini`, with
+`openai/gpt-4.1-mini` as the chat route backup. `CHAT_MODEL` can override the
+primary; pricing for unknown overrides is reported as null.
 Model configuration is read and Zod-validated on each default call.
 Both helpers accept an optional final `{ abortSignal }` argument and enforce a
 30-second request timeout; answers are capped at 2048 output tokens.
