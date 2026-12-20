@@ -112,7 +112,7 @@ describe("runtime configuration and request bounds", () => {
     vi.stubEnv("CHAT_MODEL", "test/second");
     expect(getChatModel()).toHaveProperty("modelId", "test/second");
     vi.stubEnv("CHAT_MODEL", undefined);
-    expect(() => getChatModel()).toThrow("CHAT_MODEL");
+    expect(() => getChatModel()).not.toThrow();
   });
   it("sets an answer budget and forwards caller cancellation", async () => {
     const controller = new AbortController();

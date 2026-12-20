@@ -116,3 +116,16 @@ describe("classifyQuestion", () => {
     ).rejects.toThrow("provider unavailable");
   });
 });
+
+it("reports provider usage through the optional accounting hook", async () => {
+  const onUsage = vi.fn();
+  await classifyQuestion(
+    { message: "Explain recursion", recentMessages: [], files: [] },
+    model('{"label":"answer"}'),
+    { onUsage },
+  );
+  expect(onUsage).toHaveBeenCalledExactlyOnceWith({
+    inputTokens: 1,
+    outputTokens: 1,
+  });
+});
