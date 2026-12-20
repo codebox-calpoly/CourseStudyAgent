@@ -1,4 +1,4 @@
-const maxSize = 25 * 1024 * 1024; // 25MB in bytes
+export const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;
 
 export const allowedMimeTypeValues = [
   "application/pdf",
@@ -33,7 +33,7 @@ export function validateUpload(file: {
     };
   }
 
-  if (file.size > maxSize) {
+  if (file.size > MAX_FILE_SIZE_BYTES) {
     return {
       ok: false,
       reason: "File exceeds the 25MB size limit",
