@@ -192,22 +192,26 @@ export const messageCitations = pgTable(
   ],
 );
 
-export const signals = pgTable("signals", {
-  id: id(),
-  createdAt: createdAt(),
-  classId: uuid("class_id")
-    .notNull()
-    .references(() => classes.id, { onDelete: "cascade" }),
-  authorId: uuid("author_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  content: text("content").notNull(),
-  topic: text("topic"),
-  stance: signalStance("stance").default("info").notNull(),
-  verifiedByProfessor: boolean("verified_by_professor")
-    .default(false)
-    .notNull(),
-});
+export const signals = pgTable(
+  "signals",
+  {
+    id: id(),
+    createdAt: createdAt(),
+    classId: uuid("class_id")
+      .notNull()
+      .references(() => classes.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    topic: text("topic"),
+    stance: signalStance("stance").default("info").notNull(),
+    verifiedByProfessor: boolean("verified_by_professor")
+      .default(false)
+      .notNull(),
+  },
+  (table) => [index("signals_class_id_idx").on(table.classId)],
+);
 
 export const votes = pgTable(
   "votes",
@@ -225,18 +229,25 @@ export const votes = pgTable(
   (table) => [unique().on(table.signalId, table.userId)],
 );
 
-export const examReports = pgTable("exam_reports", {
-  id: id(),
-  createdAt: createdAt(),
-  classId: uuid("class_id")
-    .notNull()
-    .references(() => classes.id, { onDelete: "cascade" }),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  examName: text("exam_name").notNull(),
-  topics: text("topics").array().notNull(),
-});
+export const examReports = pgTable(
+  "exam_reports",
+  {
+    id: id(),
+    createdAt: createdAt(),
+    classId: uuid("class_id")
+      .notNull()
+      .references(() => classes.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    examName: text("exam_name").notNull(),
+    topics: text("topics").array().notNull(),
+  },
+  (table) => [
+    unique().on(table.classId, table.userId, table.examName),
+    index("exam_reports_class_id_idx").on(table.classId),
+  ],
+);
 
 export const prerequisites = pgTable(
   "prerequisites",

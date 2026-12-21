@@ -1,7 +1,10 @@
 import { chunkText } from "@/lib/chunk";
+import { EMBEDDING_DIMENSIONS } from "@/lib/aiConfig";
 import { embedTexts as defaultEmbedTexts } from "@/server/ai";
 import { getDb } from "@/server/db";
 import { chunks as chunksTable, files as filesTable } from "@/server/db/schema";
+import { inngest } from "@/server/inngest/client";
+import { createStorageClient, downloadFile } from "@/server/storage";
 import { detectFileType } from "@/server/upload/detectFileType";
 import { extractText } from "@/server/upload/extractText";
 import { eq } from "drizzle-orm";
@@ -9,6 +12,25 @@ import { Inngest, NonRetriableError } from "inngest";
 
 export const CHUNK_SIZE = 1000;
 export const CHUNK_OVERLAP = 150;
+
+/** Nonzero vectors for local ingestion smoke checks; they carry no semantic meaning. */
+export async function mockEmbedTexts(texts: string[]): Promise<number[][]> {
+  return texts.map(() => {
+    const vector = Array<number>(EMBEDDING_DIMENSIONS).fill(0);
+    vector[0] = 1;
+    return vector;
+  });
+}
+
+export function selectIngestEmbedder(
+  env: NodeJS.ProcessEnv = process.env,
+): typeof defaultEmbedTexts {
+  return env.NODE_ENV === "development" &&
+    env.INNGEST_DEV === "1" &&
+    env.MOCK_INGEST_EMBEDDINGS === "1"
+    ? mockEmbedTexts
+    : defaultEmbedTexts;
+}
 
 export type FileStatus = "pending" | "ready" | "failed";
 
@@ -34,9 +56,9 @@ export type IngestFileDatabase = {
    * inserting makes this write safe to repeat after a timeout or duplicate
    * event.
    */
-  replaceFileChunks(fileId: string, chunks: ChunkToSave[]): Promise<void>;
+  replaceFileChunks(fileId: string, chunks: ChunkToSave[]): Promise<boolean>;
 
-  setFileStatus(fileId: string, status: FileStatus): Promise<void>;
+  setFileStatus(fileId: string, status: FileStatus): Promise<boolean>;
 };
 
 export type IngestFileDependencies = {
@@ -91,53 +113,68 @@ export function createIngestFile({
       return step.run("process-file", async () => {
         const file = await database.loadFile(fileId);
 
-        if (file === null) {
-          throw new NonRetriableError(`File ${fileId} does not exist`);
-        }
+        if (file === null) return { status: "deleted" as const };
 
         if (file.status === "ready") {
           return { status: "already-ready" as const };
         }
 
-        const bytes = await downloadFile(file.storagePath);
-        const mimeType = await detectFileType(bytes);
+        const fileWasDeleted = async () =>
+          (await database.loadFile(fileId)) === null;
 
-        if (mimeType === null) {
-          throw new NonRetriableError("Unsupported file type");
+        try {
+          const bytes = await downloadFile(file.storagePath);
+          if (await fileWasDeleted()) return { status: "deleted" as const };
+
+          const mimeType = await detectFileType(bytes);
+
+          if (mimeType === null) {
+            throw new NonRetriableError("Unsupported file type");
+          }
+
+          const sections = await extractText(bytes, mimeType);
+          if (await fileWasDeleted()) return { status: "deleted" as const };
+
+          const texts = sections.flatMap(({ text }) =>
+            chunkText(text, CHUNK_SIZE, CHUNK_OVERLAP),
+          );
+
+          if (texts.length === 0) {
+            throw new NonRetriableError("The file contains no searchable text");
+          }
+
+          const embeddings = await embedTexts(texts);
+          if (await fileWasDeleted()) return { status: "deleted" as const };
+
+          if (embeddings.length !== texts.length) {
+            throw new Error("Expected one embedding per chunk");
+          }
+
+          const chunks = texts.map((content, index) => ({
+            fileId: file.id,
+            classId: file.classId,
+            content,
+            embedding: embeddings[index],
+          }));
+
+          const chunksReplaced = await database.replaceFileChunks(
+            file.id,
+            chunks,
+          );
+          if (!chunksReplaced) return { status: "deleted" as const };
+
+          const markedReady = await database.setFileStatus(fileId, "ready");
+          if (!markedReady) return { status: "deleted" as const };
+
+          return { status: "ready" as const, chunkCount: chunks.length };
+        } catch (error) {
+          if (await fileWasDeleted()) return { status: "deleted" as const };
+          throw error;
         }
-
-        const sections = await extractText(bytes, mimeType);
-        const texts = sections.flatMap(({ text }) =>
-          chunkText(text, CHUNK_SIZE, CHUNK_OVERLAP),
-        );
-
-        if (texts.length === 0) {
-          throw new NonRetriableError("The file contains no searchable text");
-        }
-
-        const embeddings = await embedTexts(texts);
-
-        if (embeddings.length !== texts.length) {
-          throw new Error("Expected one embedding per chunk");
-        }
-
-        const chunks = texts.map((content, index) => ({
-          fileId: file.id,
-          classId: file.classId,
-          content,
-          embedding: embeddings[index],
-        }));
-
-        await database.replaceFileChunks(file.id, chunks);
-        await database.setFileStatus(file.id, "ready");
-
-        return { status: "ready" as const, chunkCount: chunks.length };
       });
     },
   );
 }
-
-const inngest = new Inngest({ id: "course-study-agent" });
 
 const database: IngestFileDatabase = {
   async loadFile(fileId) {
@@ -154,7 +191,16 @@ const database: IngestFileDatabase = {
     return file ?? null;
   },
   async replaceFileChunks(fileId, chunksToSave) {
-    await getDb().transaction(async (transaction) => {
+    return getDb().transaction(async (transaction) => {
+      const [file] = await transaction
+        .select({ id: filesTable.id })
+        .from(filesTable)
+        .where(eq(filesTable.id, fileId))
+        .for("update")
+        .limit(1);
+
+      if (!file) return false;
+
       await transaction
         .delete(chunksTable)
         .where(eq(chunksTable.fileId, fileId));
@@ -162,22 +208,22 @@ const database: IngestFileDatabase = {
       if (chunksToSave.length > 0) {
         await transaction.insert(chunksTable).values(chunksToSave);
       }
+      return true;
     });
   },
   async setFileStatus(fileId, status) {
-    await getDb()
+    const updated = await getDb()
       .update(filesTable)
       .set({ status })
-      .where(eq(filesTable.id, fileId));
+      .where(eq(filesTable.id, fileId))
+      .returning({ id: filesTable.id });
+    return updated.length > 0;
   },
 };
-
-async function unavailableDownloadFile(): Promise<Uint8Array> {
-  throw new Error("Supabase Storage is not configured");
-}
 
 export const ingestFile = createIngestFile({
   inngest,
   database,
-  downloadFile: unavailableDownloadFile, // Replace with the Supabase Storage download function
+  downloadFile: (path) => downloadFile(createStorageClient(), path),
+  embedTexts: selectIngestEmbedder(),
 });
