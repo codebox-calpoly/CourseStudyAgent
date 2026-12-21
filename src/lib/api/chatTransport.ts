@@ -11,6 +11,8 @@ export class ApiError extends Error {
 }
 
 export function redirectSignedOut() {
+  // Auth failures deliberately discard client state; this transport is outside React.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   if (typeof window !== "undefined") window.location.assign("/");
 }
 
