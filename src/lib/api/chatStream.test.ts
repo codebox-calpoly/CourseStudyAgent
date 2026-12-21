@@ -15,13 +15,11 @@ function fakeStream(text: string, splitEveryByte = false) {
   });
   vi.stubGlobal(
     "fetch",
-    vi
-      .fn()
-      .mockResolvedValue(
-        new Response(stream, {
-          headers: { "content-type": "text/event-stream" },
-        }),
-      ),
+    vi.fn().mockResolvedValue(
+      new Response(stream, {
+        headers: { "content-type": "text/event-stream" },
+      }),
+    ),
   );
 }
 afterEach(() => {
