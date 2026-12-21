@@ -340,3 +340,32 @@ describe("chat handler", () => {
     expect(saved.size).toBe(0);
   });
 });
+
+it.each(["answer", "hint_only", "embargoed", "confidential"] as const)(
+  "reports %s in done without persisting a label",
+  async (label) => {
+    const { deps, run, saved } = setup();
+    vi.mocked(deps.classify).mockResolvedValue(label);
+    const text = await (await run()).text();
+    const done = text.split("event: done\ndata: ")[1].trim();
+    expect(JSON.parse(done)).toEqual({ conversationId, label });
+    expect(saved.get("request-1")).not.toHaveProperty("label");
+  },
+);
+it("uses the actual privacy refusal label when output leaks", async () => {
+  const { deps, run } = setup();
+  vi.mocked(deps.retrieve).mockResolvedValue([privateNotes]);
+  vi.mocked(deps.answer).mockResolvedValue({
+    text: privateNotes.text,
+    inputTokens: 1,
+    outputTokens: 1,
+  });
+  expect(await (await run()).text()).toContain('"label":"confidential"');
+});
+it("does not fabricate an old guardrail label on idempotent replay", async () => {
+  const { deps, run } = setup();
+  vi.mocked(deps.classify).mockResolvedValue("hint_only");
+  await (await run()).text();
+  expect(await (await run()).text()).toContain('"label":"answer"');
+  expect(deps.classify).toHaveBeenCalledTimes(1);
+});

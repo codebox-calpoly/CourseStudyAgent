@@ -326,6 +326,7 @@ test("provides the documented SSE example without claiming live streaming", asyn
     .find((line) => line.startsWith("data: "));
   expect(JSON.parse(doneData!.slice(6))).toEqual({
     conversationId: expect.any(String),
+    label: "answer",
   });
   for (const frame of frames) {
     const data = frame.split(/\r?\n/).find((line) => line.startsWith("data: "));

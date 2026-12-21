@@ -426,10 +426,13 @@ paths:
            has a three-second deadline. Failure, timeout or no tip omits this
            event without preventing done. Replays omit suggestions because the
            original guardrail label is not stored.
-        4. done: { conversationId } identifies the conversation for follow-ups.
+        4. done: { conversationId, label } identifies the conversation for follow-ups.
+           label is answer, hint_only, embargoed or confidential. It describes
+           the final delivered answer, including any privacy refusal. Replays
+           use answer because labels are not persisted. History has no label.
 
-        The optional suggestion event is proposed in #74 and requires Snehil's
-        approval before this contract is frozen.
+        The suggestion event was approved in #79. The addition of label in #115
+        remains proposed until Snehil approves this PR.
 
         Failures return the documented HTTP status and JSON error before SSE
         starts; the draft defines no midstream error event. A dropped stream
@@ -476,7 +479,7 @@ paths:
                 data: {"content":"The exam skips chapter 4, according to the professor.","topic":"Chapter 4","stance":"not_on_exam"}
 
                 event: done
-                data: {"conversationId":"44444444-4444-4444-8444-444444444444"}
+                data: {"conversationId":"44444444-4444-4444-8444-444444444444","label":"answer"}
 
         "400":
           $ref: "#/components/responses/BadRequest"
@@ -1113,8 +1116,11 @@ components:
       type: object
       additionalProperties: false
       description: Mock-only combination of the draft's message, citations, optional suggestion, and done event payloads.
-      required: [conversationId, text, citations]
+      required: [conversationId, text, citations, label]
       properties:
+        label:
+          type: string
+          enum: [answer, hint_only, embargoed, confidential]
         suggestion:
           type: object
           additionalProperties: false
@@ -1276,6 +1282,7 @@ components:
     ChatAnswer:
       summary: A complete answer citing a classmate's notes by kind and date only.
       value:
+        label: answer
         conversationId: 44444444-4444-4444-8444-444444444444
         text: A base case stops recursive calls when a stopping condition is met. [1]
         citations:
