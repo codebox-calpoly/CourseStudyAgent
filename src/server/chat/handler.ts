@@ -6,6 +6,7 @@ import { parseCitations } from "@/lib/citations";
 import { AI_REQUEST_TIMEOUT_MS } from "@/lib/aiConfig";
 import type {
   ChatDependencies,
+  GuardrailLabel,
   ModelAnswer,
   Source,
   StoredAnswer,
@@ -155,6 +156,8 @@ export function createChatHandler(deps: ChatDependencies) {
       // This prevents partial private text or uncommitted answers escaping over SSE.
       // Replays skip detection because their original guardrail result is not persisted.
       let suggestionAllowed = false;
+      // Replays have no persisted label and use the neutral display state.
+      let responseLabel: GuardrailLabel = "answer";
       const result = await deps.saveMessage(
         { userId: user.id, classId, message, idempotencyKey, conversationId },
         async (recentMessages): Promise<StoredAnswer> => {
@@ -211,6 +214,12 @@ export function createChatHandler(deps: ChatDependencies) {
               : leaked
                 ? refusals.confidential
                 : answer.text;
+          responseLabel =
+            label === "embargoed" || label === "confidential"
+              ? label
+              : leaked
+                ? "confidential"
+                : label;
           const { citations, invalidCitations } = parseCitations(
             text,
             sources.length,
@@ -252,7 +261,10 @@ export function createChatHandler(deps: ChatDependencies) {
             );
             if (suggestion) event("suggestion", suggestion);
           }
-          event("done", { conversationId: result.conversationId });
+          event("done", {
+            conversationId: result.conversationId,
+            label: responseLabel,
+          });
           controller.close();
         },
       });

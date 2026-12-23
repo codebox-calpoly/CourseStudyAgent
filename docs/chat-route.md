@@ -41,7 +41,7 @@ event: suggestion
 data: {"content":"The exam skips chapter 4, according to the professor.","topic":"Chapter 4","stance":"not_on_exam"}
 
 event: done
-data: {"conversationId":"..."}
+data: {"conversationId":"...","label":"answer"}
 ```
 
 The optional `suggestion` has `{ content, topic, stance }`, with stance `on_exam`, `not_on_exam` or `info`. It is offered privately after the answer and citations are saved; it is never saved or shared automatically. Only the student's explicit sharing action through `POST /api/classes/{id}/signals` may publish it. Detection is skipped for `embargoed`/`confidential` requests, rejected private-text output, and idempotent replays whose original guardrail result is not stored. The answer and citation frames arrive before detection; a three-second deadline, detector failure, or no tip simply omits `suggestion` and still sends `done`. This event is documented in `docs/openapi.yaml` and was approved in merged PR #79.
@@ -71,4 +71,19 @@ data: {"content":"The exam skips chapter 4, according to the professor.","topic"
 
 The handler sends the answer and citation frames before waiting for detection. The detector has a three-second deadline; failure, timeout or no detected tip yields no suggestion, and `done` still follows. Detection is skipped for embargoed/confidential results and any answer rejected by the private-text check. Idempotent replays skip detection because the original guardrail label is not stored. Detector usage is logged separately; unknown counts/cost remain null. Suggestions never write to `signals`; only the student's explicit sharing action through #70 may do that.
 
-The corresponding OpenAPI change was approved and merged in #79. Production activation still depends on #68, model configuration, implementation review and live-provider validation.
+The corresponding OpenAPI change was approved and merged in #79. Production integration and the approved model configuration were merged in #81, completing #68. Live-provider validation still requires configured deployment credentials.
+
+## Guardrail display (#115, proposed for approval)
+
+The `done` payload includes `label`: `answer`, `hint_only`, `embargoed` or
+`confidential`. It reflects the final response, including privacy refusals.
+Labels are not stored. Old history shows no note; idempotent replays send
+`answer` as the neutral display state because their original label is unknown.
+Unknown frontend labels also use the neutral display state. This does not
+reclassify old messages or change backend enforcement.
+
+Proposed UI copy (for Snehil's review): "Hints only — This looks like graded
+work, so I'll help you work through it without giving the solution.";
+"Exam content unavailable — I can't discuss exam contents before the exam
+window closes."; "Private material — I can't share another student's private
+notes. I can still help explain a concept."
