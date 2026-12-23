@@ -75,3 +75,8 @@ describe("chat model validation", () => {
     expect(getChatModelId({ CHAT_MODEL: " test/model " })).toBe("test/model");
   });
 });
+
+it("uses the approved primary model when no override is provided", () => {
+  expect(getChatModelId({})).toBe("openai/gpt-4o-mini");
+  expect(() => getChatModelId({ CHAT_MODEL: " " })).toThrow("CHAT_MODEL");
+});

@@ -32,8 +32,12 @@ export async function classifyQuestion(
   model?: LanguageModel,
   options: AIRequestOptions = {},
 ): Promise<GuardrailLabel> {
+  let tokens: { inputTokens: number | null; outputTokens: number | null } = {
+    inputTokens: null,
+    outputTokens: null,
+  };
   try {
-    const { output } = await generateText({
+    const { output, usage } = await generateText({
       model: model ?? getChatModel(),
       system: instructions,
       prompt: JSON.stringify(input),
@@ -42,10 +46,16 @@ export async function classifyQuestion(
       maxRetries: 0,
       abortSignal: getRequestSignal(options.abortSignal),
     });
+    tokens = {
+      inputTokens: usage.inputTokens ?? null,
+      outputTokens: usage.outputTokens ?? null,
+    };
     return output.label;
   } catch (error) {
     if (NoObjectGeneratedError.isInstance(error)) return "hint_only";
     // Do not disguise outages/configuration failures as successful classification.
     throw error;
+  } finally {
+    options.onUsage?.(tokens);
   }
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CHAT_MODEL } from "./aiConfig";
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
@@ -26,8 +27,8 @@ export function getChatModelId(
   source: Record<string, string | undefined> = process.env,
 ) {
   const result = envSchema.pick({ CHAT_MODEL: true }).safeParse(source);
-  if (!result.success || !result.data.CHAT_MODEL) {
+  if (!result.success) {
     throw new Error("CHAT_MODEL must be set to the AI Gateway model ID");
   }
-  return result.data.CHAT_MODEL;
+  return result.data.CHAT_MODEL ?? CHAT_MODEL;
 }
