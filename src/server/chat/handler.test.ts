@@ -305,7 +305,7 @@ describe("chat handler", () => {
     expect(body).not.toContain(privateNotes.text);
     expect(body).toContain("cannot share");
   });
-  it("allows filenames for own and professor-released material", async () => {
+  it("shows own filenames but hides other uploaders even when professor-released", async () => {
     const { deps, run } = setup();
     vi.mocked(deps.retrieve).mockResolvedValue([
       own,
@@ -318,7 +318,8 @@ describe("chat handler", () => {
     });
     const body = await (await run()).text();
     expect(body).toContain(own.fileName);
-    expect(body).toContain(privateNotes.fileName);
+    expect(body).not.toContain(privateNotes.fileName);
+    expect(body).toContain("a classmate's notes");
   });
   it("does not stream anything if storage fails", async () => {
     const { deps, run } = setup();

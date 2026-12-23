@@ -15,7 +15,7 @@ export function presentCitation(
   return {
     number: source.number,
     label:
-      source.uploadedBy === viewerId || source.professorReleased
+      source.uploadedBy === viewerId
         ? source.fileName
         : `a classmate's ${source.kind.replaceAll("_", " ")}`,
     date:

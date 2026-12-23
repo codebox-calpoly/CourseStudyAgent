@@ -3,7 +3,7 @@ import { presentCitation } from "./citations";
 it("uses the same privacy-safe presentation for live and historical sources", () => {
   const source = {
     number: 2,
-    fileName: "private.pdf",
+    fileName: "Jane-Doe-private.pdf",
     uploadedBy: "other",
     professorReleased: false,
     kind: "lecture_notes",
@@ -14,8 +14,11 @@ it("uses the same privacy-safe presentation for live and historical sources", ()
     label: "a classmate's lecture notes",
     date: "2026-11-01",
   });
-  expect(presentCitation(source, "other").label).toBe("private.pdf");
+  expect(presentCitation(source, "other").label).toBe("Jane-Doe-private.pdf");
   expect(
     presentCitation({ ...source, professorReleased: true }, "me").label,
-  ).toBe("private.pdf");
+  ).toBe("a classmate's lecture notes");
+  expect(
+    presentCitation({ ...source, professorReleased: true }, "other").label,
+  ).toBe("Jane-Doe-private.pdf");
 });

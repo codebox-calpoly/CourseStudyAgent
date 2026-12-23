@@ -23,3 +23,5 @@ conversations return 404, while former members receive 403. Message entries use
 `docs/openapi.yaml`. No source identifiers or ownership fields are exposed.
 The frontend reuses its answer renderer for history, including citation markers
 whose sources were deleted. Historical messages do not include guardrail labels.
+
+Citation filenames are visible only to the uploader. Other viewers receive a generic classmate/source-kind label, including for professor-released files; release permits content access, not disclosure of identifying filenames. The shared formatter applies this rule to live answers, retries and history.
