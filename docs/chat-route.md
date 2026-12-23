@@ -71,7 +71,7 @@ data: {"content":"The exam skips chapter 4, according to the professor.","topic"
 
 The handler sends the answer and citation frames before waiting for detection. The detector has a three-second deadline; failure, timeout or no detected tip yields no suggestion, and `done` still follows. Detection is skipped for embargoed/confidential results and any answer rejected by the private-text check. Idempotent replays skip detection because the original guardrail label is not stored. Detector usage is logged separately; unknown counts/cost remain null. Suggestions never write to `signals`; only the student's explicit sharing action through #70 may do that.
 
-The corresponding OpenAPI change was approved and merged in #79. Production activation still depends on #68, model configuration, implementation review and live-provider validation.
+The corresponding OpenAPI change was approved and merged in #79. Production integration and the approved model configuration were merged in #81, completing #68. Live-provider validation still requires configured deployment credentials.
 
 ## Guardrail display (#115, proposed for approval)
 
