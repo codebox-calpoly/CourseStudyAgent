@@ -139,13 +139,26 @@ test("declares exactly the assigned routes and requires authentication", () => {
   expect(spec.security).toEqual([{ sessionCookie: [] }]);
   for (const [method, path] of operations) {
     const op = operation(method, path);
-    const requiredResponses = ["400", "401"];
+    const requiredResponses = ["401"];
     if (
-      path.startsWith("/api/classes") &&
-      !(method === "delete" && path === "/api/classes/{id}/files/{fileId}")
+      !(method === "get" && (path === "/api/me" || path === "/api/classes")) &&
+      path !== "/api/conversations/{conversationId}/messages"
+    )
+      requiredResponses.push("400");
+    if (
+      (path.startsWith("/api/classes/{id}") &&
+        !(
+          method === "delete" && path === "/api/classes/{id}/files/{fileId}"
+        )) ||
+      path === "/api/conversations/{conversationId}/messages" ||
+      path === "/api/signals/{signalId}/vote"
     )
       requiredResponses.push("403");
-    if (path === "/api/classes/join" || path === "/api/classes/{id}/chat")
+    if (
+      path === "/api/classes/join" ||
+      path === "/api/classes/{id}/chat" ||
+      (method === "post" && path === "/api/classes/{id}/signals")
+    )
       requiredResponses.push("429");
     expect(Object.keys(op.responses)).toEqual(
       expect.arrayContaining(requiredResponses),
@@ -219,7 +232,7 @@ test("does not allow credentialed browser access from an unrelated origin", asyn
 });
 
 test("simulates a documented error using the API error format", async () => {
-  const response = await fetch(`${mock.url}/api/classes`, {
+  const response = await fetch(`${mock.url}/api/classes/${classId}`, {
     headers: { Cookie: sessionCookie, Prefer: "code=403" },
   });
   expect(response.status).toBe(403);

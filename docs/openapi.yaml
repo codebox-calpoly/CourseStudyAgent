@@ -29,11 +29,6 @@ x-review-notes:
     The #43 upload route is still unavailable on main. Confirm its request,
     upload URL, and completion response before freezing the contract. Its
     completion handler must prevent duplicate ingestion jobs for the same file.
-  - >-
-    The chat contract follows the #44 draft in main's docs/chat-route.md.
-    Its public route currently returns 503 until backend dependencies are wired.
-    Confirm that draft during review before freezing; the JSON chat response below
-    is a mock-only convenience, not a response supported by the draft backend.
 servers:
   - url: /
     description: The deployed app's own origin.
@@ -69,6 +64,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          description: An unexpected error prevented loading the caller's classes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Unable to load your classes
 
   /api/classes:
     get:
@@ -95,6 +98,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          description: An unexpected error prevented the operation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Unable to load your classes
     post:
       operationId: createClass
       summary: Create a class and its join code
@@ -128,6 +139,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          description: An unexpected error prevented the operation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Unable to create class
 
   /api/classes/join:
     post:
@@ -179,6 +198,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          description: An unexpected error prevented the operation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Unable to join class
 
   /api/classes/{id}:
     parameters:
@@ -205,6 +232,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          description: An unexpected error prevented the operation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Unable to load class
 
   /api/classes/{id}/uploads:
     parameters:
@@ -251,6 +286,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          description: The server could not verify membership or create the upload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Unable to verify class membership
 
   /api/classes/{id}/uploads/{fileId}/complete:
     parameters:
@@ -268,34 +311,18 @@ paths:
         Completion is safe to retry: enqueue ingestion at most once per fileId,
         including simultaneous requests. Return 202 with status pending while
         the existing job is queued or processing. If already ready or failed,
-        return 200 with that current status without restarting ingestion.
+        return 404 without restarting ingestion.
         The backend must enforce enqueue deduplication atomically; the stateless
         mock only demonstrates responses and cannot verify job scheduling.
 
-        The frontend polls GET /api/classes/{id}/files to track this fileId.
+        The frontend polls GET /api/classes/{id}/files, matching its id to this fileId.
         Keep showing processing while status is pending. Stop polling when it
         becomes ready or failed; only ready files are usable for retrieval.
         A failed file should show a readable failure state. No status callback,
         extra polling route, or automatic retry endpoint is defined here.
       responses:
-        "200":
-          description: The file is already ready or failed; no new ingestion job was queued.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UploadCompletionResult"
-              example:
-                fileId: 33333333-3333-4333-8333-333333333333
-                status: ready
         "202":
-          description: Ingestion was queued or was already queued or processing; no duplicate job was created.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UploadCompletionResult"
-              example:
-                fileId: 33333333-3333-4333-8333-333333333333
-                status: pending
+          description: The ingestion request was accepted; the response has no body.
         "400":
           description: Invalid identifiers or upload bytes are not complete.
           content:
@@ -308,8 +335,24 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          description: The upload was not found, is not owned by the caller, or is no longer pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: File not found
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: The server could not verify or process the upload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Could not start file processing
 
   /api/classes/{id}/files:
     parameters:
@@ -321,7 +364,7 @@ paths:
         Requires class membership. Returns only files uploaded by the caller in
         this class, without uploader identities or storage paths. An empty list
         is valid. Poll this operation after completing an upload until its
-        fileId has status ready or failed. The mock is stateless; its examples
+        id has status ready or failed. The mock is stateless; its examples
         illustrate states rather than running an ingestion job.
       responses:
         "200":
@@ -343,6 +386,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: The server could not verify access or load files.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Could not load files
 
   /api/classes/{id}/files/{fileId}:
     parameters:
@@ -428,16 +479,11 @@ paths:
            original guardrail label is not stored.
         4. done: { conversationId } identifies the conversation for follow-ups.
 
-        The optional suggestion event is proposed in #74 and requires Snehil's
-        approval before this contract is frozen.
-
         Failures return the documented HTTP status and JSON error before SSE
         starts; the draft defines no midstream error event. A dropped stream
         without done is incomplete; retry with the same idempotencyKey. Events
         must never expose author, uploader, or other user identities.
 
-        The current public backend entry point returns 503 while integrations
-        are pending. Once enabled, its success response is text/event-stream.
         For the mock only, request Accept: application/json to receive the event
         payloads combined into one object, or Accept: text/event-stream for the
         static SSE example. The contract remains a draft pending review.
@@ -534,6 +580,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: The server could not load conversation history.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Could not load conversation history
 
   /api/conversations/{conversationId}/messages:
     parameters:
@@ -561,14 +615,12 @@ paths:
               examples:
                 conversation:
                   $ref: "#/components/examples/Messages"
-        "400":
-          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
-          description: The conversation is missing or belongs to another user.
+          description: The conversation ID is invalid, the conversation is missing, or it belongs to another user.
           content:
             application/json:
               schema:
@@ -577,6 +629,14 @@ paths:
                 error: Conversation not found
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          description: The server could not load conversation history.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Could not load conversation history
 
   /api/classes/{id}/signals:
     parameters:
@@ -641,6 +701,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          description: The server could not process the tip request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Unable to process tip request
     get:
       operationId: listSignals
       summary: List the class's shared tips and vote counts
@@ -709,6 +777,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          description: The server could not process the tip request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Unable to process tip request
 
   /api/signals/{signalId}/vote:
     parameters:
@@ -774,6 +850,14 @@ paths:
                 error: Tip not found
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          description: The server could not process the tip request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Unable to process tip request
 
   /api/classes/{id}/prerequisites:
     parameters:
@@ -808,6 +892,14 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          description: An unexpected error prevented the operation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Unable to load prerequisites
 
 components:
   securitySchemes:
@@ -1021,15 +1113,12 @@ components:
         name:
           type: string
           minLength: 1
+          pattern: '\S'
+          description: The filename is trimmed and must contain a non-whitespace character.
         type:
           type: string
-          enum:
-            - application/pdf
-            - application/vnd.openxmlformats-officedocument.presentationml.presentation
-            - image/png
-            - image/jpeg
-            - text/plain
-          description: Allowed MIME types from the existing upload validation helper.
+          pattern: '^\s*(application/pdf|application/vnd\.openxmlformats-officedocument\.presentationml\.presentation|image/png|image/jpeg|text/plain)\s*$'
+          description: The MIME type is trimmed and must match an allowed type.
         size:
           type: integer
           minimum: 1
@@ -1058,9 +1147,9 @@ components:
     File:
       type: object
       additionalProperties: false
-      required: [fileId, name, kind, status, createdAt]
+      required: [id, name, kind, status, createdAt]
       properties:
-        fileId:
+        id:
           $ref: "#/components/schemas/ResourceId"
         name:
           type: string
@@ -1258,17 +1347,17 @@ components:
     Files:
       summary: Three of the caller's files showing each processing state.
       value:
-        - fileId: 33333333-3333-4333-8333-333333333333
+        - id: 33333333-3333-4333-8333-333333333333
           name: week-04-recursion.pdf
           kind: lecture_notes
           status: ready
           createdAt: "2026-11-22T16:00:00Z"
-        - fileId: 88888888-8888-4888-8888-888888888888
+        - id: 88888888-8888-4888-8888-888888888888
           name: recursion-practice.txt
           kind: notes
           status: pending
           createdAt: "2026-11-22T16:05:00Z"
-        - fileId: 99999999-9999-4999-8999-999999999999
+        - id: 99999999-9999-4999-8999-999999999999
           name: unreadable-scan.png
           kind: notes
           status: failed
