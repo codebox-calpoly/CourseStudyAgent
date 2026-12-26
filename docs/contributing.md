@@ -27,6 +27,37 @@ After pushing, go to the project repo on Github
 3. Request a reviewer to check out your code
 4. Once approved, your code is ready to be merged!
 
+## Component tests
+
+Place component tests next to the component, using the `.test.tsx` suffix. These tests run in jsdom; existing `.test.ts` tests run in Node. Run the suite with `pnpm test`.
+
+Use `render` and `screen` from `@testing-library/react` to render a component and find elements as a user would. Use `userEvent` from `@testing-library/user-event` for interactions. See [the home page test](../src/app/page.test.tsx) for an example. Rendered components are cleaned up after each test.
+
+To fake `fetch`, use a Vitest stub and restore globals after each test:
+
+```ts
+import { afterEach, vi } from "vitest";
+
+afterEach(() => vi.unstubAllGlobals());
+
+vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}")));
+```
+
+To control timers, enable fake timers in the test and restore real timers afterward. Wrap timer advances that update React state in `act`:
+
+```ts
+import { act } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
+
+afterEach(() => vi.useRealTimers());
+
+vi.useFakeTimers();
+// Render the component and start its timer.
+act(() => vi.advanceTimersByTime(1000));
+```
+
+When using `userEvent` with fake timers, set it up with `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })` so interactions can advance their timers.
+
 ## Conventions
 
 - Branch names: `<name>/<short-description>`, e.g. `snehil/add-schema`
