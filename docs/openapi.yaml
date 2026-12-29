@@ -775,6 +775,82 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /api/classes/{id}/exam-reports:
+    parameters:
+      - $ref: "#/components/parameters/ClassId"
+    post:
+      operationId: submitExamReport
+      summary: Submit or replace your report for an exam
+      description: Requires class membership. A later submission for the same class and exam replaces the caller's earlier report. Topics are trimmed and deduplicated case-insensitively.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [examName, topics]
+              properties:
+                examName:
+                  type: string
+                  minLength: 1
+                  pattern: '\S'
+                topics:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: string
+                    minLength: 1
+                    pattern: '\S'
+            example:
+              examName: Midterm 1
+              topics: [Recursion, Graphs]
+      responses:
+        "204":
+          description: Report saved.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/classes/{id}/topic-predictions:
+    parameters:
+      - $ref: "#/components/parameters/ClassId"
+    get:
+      operationId: getTopicPredictions
+      summary: Get anonymous topic predictions for a class
+      description: Requires class membership. Returns aggregated report and tip counts without author identities.
+      responses:
+        "200":
+          description: Predicted topics, ordered by score.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [topic, score, reportCount, signalCount]
+                  properties:
+                    topic: { type: string }
+                    score: { type: number, minimum: 0, maximum: 1 }
+                    reportCount: { type: integer, minimum: 0 }
+                    signalCount: { type: integer, minimum: 0 }
+              example:
+                - topic: Recursion
+                  score: 0.75
+                  reportCount: 2
+                  signalCount: 1
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
   /api/classes/{id}/prerequisites:
     parameters:
       - $ref: "#/components/parameters/ClassId"

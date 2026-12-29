@@ -6,6 +6,10 @@ import { getDb } from "./db";
 import { classes, examReports, memberships, signals, votes } from "./db/schema";
 import { hasLocalDatabase } from "./db/testDatabase";
 import { getTopicPredictions, submitExamReport } from "./examReports";
+import {
+  createGetTopicPredictionsHandler,
+  createPostExamReportHandler,
+} from "./examReportRoutes";
 import { ForbiddenError } from "./membership";
 
 vi.mock("server-only", () => ({}));
@@ -137,6 +141,57 @@ it.skipIf(!hasLocalDatabase())(
             { topic: "Trees", score: 0.5, reportCount: 1, signalCount: 0 },
             { topic: "Recursion", score: 0.25, reportCount: 0, signalCount: 1 },
           ]);
+          // Exercise the public route contract against the real unique constraint.
+          const dependencies = {
+            requireUser: async () => ({ id: first }),
+            getDb: () => tx,
+          };
+          const post = createPostExamReportHandler(dependencies);
+          const get = createGetTopicPredictionsHandler(dependencies);
+          const context = { params: Promise.resolve({ id: classId }) };
+          const response = await post(
+            new Request("http://localhost", {
+              method: "POST",
+              body: JSON.stringify({
+                examName: "Midterm 1",
+                topics: [" Lists ", "lists"],
+              }),
+            }),
+            context,
+          );
+          expect(response.status).toBe(204);
+          expect(await response.text()).toBe("");
+          const afterRoute = await read();
+          expect(afterRoute).toEqual(
+            expect.arrayContaining([
+              { id: original.id, topics: ["Lists"] },
+              { id: expect.any(String), topics: ["Trees"] },
+            ]),
+          );
+          expect(afterRoute).toHaveLength(2);
+          const predictionResponse = await get(
+            new Request("http://localhost"),
+            context,
+          );
+          expect(predictionResponse.status).toBe(200);
+          const routePredictions = await predictionResponse.json();
+          expect(routePredictions).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({ topic: "Lists", reportCount: 1 }),
+              expect.objectContaining({ topic: "Trees", reportCount: 1 }),
+            ]),
+          );
+          for (const prediction of routePredictions) {
+            expect(Object.keys(prediction).sort()).toEqual([
+              "reportCount",
+              "score",
+              "signalCount",
+              "topic",
+            ]);
+          }
+          expect(JSON.stringify(routePredictions)).not.toContain(first);
+          expect(JSON.stringify(routePredictions)).not.toContain(second);
+          expect(JSON.stringify(routePredictions)).not.toContain(third);
           throw rollback;
         }),
       ).rejects.toBe(rollback);

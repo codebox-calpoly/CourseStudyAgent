@@ -5,7 +5,7 @@ import { predictTopics } from "../lib/predictTopics";
 import { examReports, signals, votes } from "./db/schema";
 import { requireMember } from "./membership";
 
-const MAX_TOPICS = 20;
+export const MAX_TOPICS = 20;
 
 export async function getTopicPredictions(
   db: Pick<PgDatabase<PgQueryResultHKT>, "select">,

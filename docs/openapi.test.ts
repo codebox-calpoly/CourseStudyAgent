@@ -44,6 +44,8 @@ const operations = [
   ["get", "/api/classes/{id}/signals"],
   ["put", "/api/signals/{signalId}/vote"],
   ["get", "/api/classes/{id}/prerequisites"],
+  ["post", "/api/classes/{id}/exam-reports"],
+  ["get", "/api/classes/{id}/topic-predictions"],
 ] as const;
 const classId = "11111111-1111-4111-8111-111111111111";
 const sessionCookie = "sb-project-ref-auth-token=mock-user";
