@@ -28,22 +28,54 @@ let examples: Example[];
 const ajv = new Ajv({ strict: false, allErrors: true });
 addFormats(ajv);
 const operations = [
-  ["get", "/api/me"],
-  ["get", "/api/classes"],
-  ["post", "/api/classes"],
-  ["post", "/api/classes/join"],
-  ["get", "/api/classes/{id}"],
-  ["post", "/api/classes/{id}/uploads"],
-  ["post", "/api/classes/{id}/uploads/{fileId}/complete"],
-  ["get", "/api/classes/{id}/files"],
-  ["delete", "/api/classes/{id}/files/{fileId}"],
-  ["post", "/api/classes/{id}/chat"],
-  ["get", "/api/classes/{id}/conversations"],
-  ["get", "/api/conversations/{conversationId}/messages"],
-  ["post", "/api/classes/{id}/signals"],
-  ["get", "/api/classes/{id}/signals"],
-  ["put", "/api/signals/{signalId}/vote"],
-  ["get", "/api/classes/{id}/prerequisites"],
+  ["get", "/api/me", ["200", "401", "500"]],
+  ["get", "/api/classes", ["200", "401", "500"]],
+  ["post", "/api/classes", ["201", "400", "401", "403", "500"]],
+  ["post", "/api/classes/join", ["200", "400", "401", "429", "500"]],
+  ["get", "/api/classes/{id}", ["200", "400", "401", "403", "500"]],
+  ["post", "/api/classes/{id}/uploads", ["201", "400", "401", "403", "500"]],
+  [
+    "post",
+    "/api/classes/{id}/uploads/{fileId}/complete",
+    ["202", "400", "401", "403", "404", "503"],
+  ],
+  ["get", "/api/classes/{id}/files", ["200", "400", "401", "403", "503"]],
+  [
+    "delete",
+    "/api/classes/{id}/files/{fileId}",
+    ["204", "400", "401", "404", "503"],
+  ],
+  [
+    "post",
+    "/api/classes/{id}/chat",
+    ["200", "400", "401", "403", "409", "429", "503"],
+  ],
+  [
+    "get",
+    "/api/classes/{id}/conversations",
+    ["200", "400", "401", "403", "503"],
+  ],
+  [
+    "get",
+    "/api/conversations/{conversationId}/messages",
+    ["200", "401", "403", "404", "503"],
+  ],
+  [
+    "post",
+    "/api/classes/{id}/signals",
+    ["201", "400", "401", "403", "429", "500"],
+  ],
+  ["get", "/api/classes/{id}/signals", ["200", "400", "401", "403", "500"]],
+  [
+    "put",
+    "/api/signals/{signalId}/vote",
+    ["200", "400", "401", "403", "404", "500"],
+  ],
+  [
+    "get",
+    "/api/classes/{id}/prerequisites",
+    ["200", "400", "401", "403", "500"],
+  ],
 ] as const;
 const classId = "11111111-1111-4111-8111-111111111111";
 const sessionCookie = "sb-project-ref-auth-token=mock-user";
@@ -137,18 +169,10 @@ test("declares exactly the assigned routes and requires authentication", () => {
     operations.map(([method, path]) => `${method} ${path}`).sort(),
   );
   expect(spec.security).toEqual([{ sessionCookie: [] }]);
-  for (const [method, path] of operations) {
+  for (const [method, path, expectedResponses] of operations) {
     const op = operation(method, path);
-    const requiredResponses = ["400", "401"];
-    if (
-      path.startsWith("/api/classes") &&
-      !(method === "delete" && path === "/api/classes/{id}/files/{fileId}")
-    )
-      requiredResponses.push("403");
-    if (path === "/api/classes/join" || path === "/api/classes/{id}/chat")
-      requiredResponses.push("429");
-    expect(Object.keys(op.responses)).toEqual(
-      expect.arrayContaining(requiredResponses),
+    expect(Object.keys(op.responses).sort(), `${method} ${path}`).toEqual(
+      [...expectedResponses].sort(),
     );
     const contents = [
       op.requestBody?.content,
@@ -219,7 +243,7 @@ test("does not allow credentialed browser access from an unrelated origin", asyn
 });
 
 test("simulates a documented error using the API error format", async () => {
-  const response = await fetch(`${mock.url}/api/classes`, {
+  const response = await fetch(`${mock.url}/api/classes/${classId}`, {
     headers: { Cookie: sessionCookie, Prefer: "code=403" },
   });
   expect(response.status).toBe(403);
