@@ -31,7 +31,7 @@ After pushing, go to the project repo on Github
 
 Place component tests next to the component, using the `.test.tsx` suffix. These tests run in jsdom; existing `.test.ts` tests run in Node. Run the suite with `pnpm test`.
 
-Use `render` and `screen` from `@testing-library/react` to render a component and find elements as a user would. Use `userEvent` from `@testing-library/user-event` for interactions. See [the home page test](../src/app/page.test.tsx) for an example. Rendered components are cleaned up after each test.
+Use `render` and `screen` from `@testing-library/react` to render a component and find elements as a user would. Use `userEvent` from `@testing-library/user-event` for interactions. See [the component example test](../src/component-example.test.tsx) for an example. Rendered components are cleaned up after each test.
 
 To fake `fetch`, use a Vitest stub and restore globals after each test:
 
