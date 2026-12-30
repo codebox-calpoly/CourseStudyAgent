@@ -275,8 +275,8 @@ paths:
         The frontend polls GET /api/classes/{id}/files to track this fileId.
         Keep showing processing while status is pending. Stop polling when it
         becomes ready or failed; only ready files are usable for retrieval.
-        A failed file should show a readable failure state. No status callback,
-        extra polling route, or automatic retry endpoint is defined here.
+        A failed file should show a readable failure state. Failed files can be
+        retried with POST /api/classes/{id}/uploads/{fileId}/retry.
       responses:
         "200":
           description: The file is already ready or failed; no new ingestion job was queued.
@@ -310,6 +310,52 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+
+  /api/classes/{id}/uploads/{fileId}/retry:
+    parameters:
+      - $ref: "#/components/parameters/ClassId"
+      - $ref: "#/components/parameters/FileId"
+    post:
+      operationId: retryUpload
+      summary: Retry processing a failed upload
+      description: |
+        Requires class membership and ownership of the file within this class.
+        A failed file is reset to pending and an ingestion job is queued. A 202
+        means processing was accepted, not that the document is ready. Poll the
+        caller's file list until the status becomes ready or failed.
+        Files that are already pending or ready return 409 and do not queue a
+        job. Missing files and files owned by someone else both return 404.
+      responses:
+        "202":
+          description: The failed file was reset to pending and ingestion was queued.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: The file does not exist in this class or is not owned by the caller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: File not found
+        "409":
+          description: The file is pending or ready and cannot be retried.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: File cannot be retried while its status is ready
+        "503":
+          description: The server could not verify or start file processing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: Could not start file processing
 
   /api/classes/{id}/files:
     parameters:
