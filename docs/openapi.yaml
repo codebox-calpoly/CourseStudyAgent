@@ -56,14 +56,8 @@ paths:
               examples:
                 signedIn:
                   $ref: "#/components/examples/Me"
-        "400":
-          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: An unexpected error prevented loading the caller's classes.
           content:
@@ -90,14 +84,8 @@ paths:
               examples:
                 classes:
                   $ref: "#/components/examples/Classes"
-        "400":
-          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: An unexpected error prevented the operation.
           content:
@@ -137,8 +125,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: An unexpected error prevented the operation.
           content:
@@ -194,8 +180,6 @@ paths:
                 error: The join code is invalid or expired.
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -230,8 +214,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: An unexpected error prevented the operation.
           content:
@@ -284,8 +266,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: The server could not verify membership or create the upload.
           content:
@@ -343,8 +323,6 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 error: File not found
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "503":
           description: The server could not verify or process the upload.
           content:
@@ -384,8 +362,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "503":
           description: The server could not verify access or load files.
           content:
@@ -484,9 +460,6 @@ paths:
         without done is incomplete; retry with the same idempotencyKey. Events
         must never expose author, uploader, or other user identities.
 
-        For the mock only, request Accept: application/json to receive the event
-        payloads combined into one object, or Accept: text/event-stream for the
-        static SSE example. The contract remains a draft pending review.
       requestBody:
         required: true
         content:
@@ -499,15 +472,8 @@ paths:
               conversationId: 44444444-4444-4444-8444-444444444444
       responses:
         "200":
-          description: The draft SSE response, with a mock-only JSON alternative.
+          description: The draft SSE response.
           content:
-            application/json:
-              x-mock-only: true
-              schema:
-                $ref: "#/components/schemas/ChatResult"
-              examples:
-                answer:
-                  $ref: "#/components/examples/ChatAnswer"
             text/event-stream:
               schema:
                 type: string
@@ -578,8 +544,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "503":
           description: The server could not load conversation history.
           content:
@@ -627,8 +591,6 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 error: Conversation not found
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "503":
           description: The server could not load conversation history.
           content:
@@ -775,8 +737,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: The server could not process the tip request.
           content:
@@ -848,8 +808,6 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 error: Tip not found
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: The server could not process the tip request.
           content:
@@ -890,8 +848,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
         "500":
           description: An unexpected error prevented the operation.
           content:
@@ -1198,33 +1154,6 @@ components:
           type: string
           format: date
           description: Calendar date of the source; prefer the date taught, falling back to its upload date.
-    ChatResult:
-      type: object
-      additionalProperties: false
-      description: Mock-only combination of the draft's message, citations, optional suggestion, and done event payloads.
-      required: [conversationId, text, citations]
-      properties:
-        suggestion:
-          type: object
-          additionalProperties: false
-          required: [content, topic, stance]
-          properties:
-            content:
-              type: string
-            topic:
-              type: string
-            stance:
-              type: string
-              enum: [on_exam, not_on_exam, info]
-        conversationId:
-          $ref: "#/components/schemas/ResourceId"
-        text:
-          type: string
-          description: Answer text must also avoid identifying classmates or their filenames.
-        citations:
-          type: array
-          items:
-            $ref: "#/components/schemas/Citation"
     Conversation:
       type: object
       additionalProperties: false
@@ -1362,15 +1291,6 @@ components:
           kind: notes
           status: failed
           createdAt: "2026-11-22T16:10:00Z"
-    ChatAnswer:
-      summary: A complete answer citing a classmate's notes by kind and date only.
-      value:
-        conversationId: 44444444-4444-4444-8444-444444444444
-        text: A base case stops recursive calls when a stopping condition is met. [1]
-        citations:
-          - number: 1
-            label: a classmate's notes
-            date: "2026-11-18"
     Messages:
       summary: The caller's question and a privacy-safe cited answer.
       value:
