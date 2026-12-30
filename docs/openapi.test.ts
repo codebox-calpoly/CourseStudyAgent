@@ -35,6 +35,7 @@ const operations = [
   ["get", "/api/classes/{id}"],
   ["post", "/api/classes/{id}/uploads"],
   ["post", "/api/classes/{id}/uploads/{fileId}/complete"],
+  ["post", "/api/classes/{id}/uploads/{fileId}/retry"],
   ["get", "/api/classes/{id}/files"],
   ["delete", "/api/classes/{id}/files/{fileId}"],
   ["post", "/api/classes/{id}/chat"],
@@ -139,7 +140,10 @@ test("declares exactly the assigned routes and requires authentication", () => {
   expect(spec.security).toEqual([{ sessionCookie: [] }]);
   for (const [method, path] of operations) {
     const op = operation(method, path);
-    const requiredResponses = ["400", "401"];
+    const requiredResponses =
+      path === "/api/classes/{id}/uploads/{fileId}/retry"
+        ? ["401"]
+        : ["400", "401"];
     if (
       path.startsWith("/api/classes") &&
       !(method === "delete" && path === "/api/classes/{id}/files/{fileId}")
