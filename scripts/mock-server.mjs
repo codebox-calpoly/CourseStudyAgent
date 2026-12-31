@@ -60,7 +60,7 @@ export async function startMockServer(port = DEFAULT_PORT) {
     response.setHeader("Access-Control-Allow-Headers", "Content-Type, Prefer");
     response.setHeader(
       "Access-Control-Allow-Methods",
-      "GET, POST, PUT, OPTIONS",
+      "GET, POST, PUT, DELETE, OPTIONS",
     );
     if (request.method === "OPTIONS") {
       response.writeHead(204);

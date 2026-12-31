@@ -302,24 +302,32 @@ test.each([
   expect(await response.json()).toEqual({ error: expect.any(String) });
 });
 
-test("supports browser preflight requests without requiring a real session", async () => {
-  const response = await fetch(`${mock.url}/api/classes`, {
-    method: "OPTIONS",
-    headers: {
-      Origin: "http://localhost:3000",
-      "Access-Control-Request-Method": "POST",
-      "Access-Control-Request-Headers": "content-type,prefer",
-    },
-  });
-  expect(response.status).toBe(204);
-  expect(response.headers.get("access-control-allow-origin")).toBe(
-    "http://localhost:3000",
-  );
-  expect(response.headers.get("access-control-allow-credentials")).toBe("true");
-  expect(
-    response.headers.get("access-control-allow-headers")?.toLowerCase(),
-  ).toContain("content-type");
-});
+test.each(["POST", "DELETE"])(
+  "supports %s browser preflight without a real session",
+  async (method) => {
+    const response = await fetch(`${mock.url}/api/classes`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "http://localhost:3000",
+        "Access-Control-Request-Method": method,
+        "Access-Control-Request-Headers": "content-type,prefer",
+      },
+    });
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-origin")).toBe(
+      "http://localhost:3000",
+    );
+    expect(response.headers.get("access-control-allow-credentials")).toBe(
+      "true",
+    );
+    expect(
+      response.headers.get("access-control-allow-methods")?.split(/,\s*/),
+    ).toContain(method);
+    expect(
+      response.headers.get("access-control-allow-headers")?.toLowerCase(),
+    ).toContain("content-type");
+  },
+);
 
 test("provides the documented SSE example without claiming live streaming", async () => {
   const response = await fetch(`${mock.url}/api/classes/${classId}/chat`, {
