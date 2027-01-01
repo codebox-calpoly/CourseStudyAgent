@@ -108,7 +108,19 @@ it.each([
   fakeStream(text);
   await expect(sendChat(input)).rejects.toBeInstanceOf(ApiError);
 });
-it("propagates network errors", async () => {
+it("reports network failures with the shared ApiError", async () => {
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
-  await expect(sendChat(input)).rejects.toThrow("offline");
+  await expect(sendChat(input)).rejects.toMatchObject({
+    status: 0,
+    message: "Could not connect to the server.",
+  });
+});
+it("preserves request cancellation", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const error = new DOMException("Cancelled", "AbortError");
+  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(error));
+  await expect(sendChat(input, { signal: controller.signal })).rejects.toBe(
+    error,
+  );
 });
